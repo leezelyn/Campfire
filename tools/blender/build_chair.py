@@ -126,20 +126,20 @@ def back_pt(u, v):
     return Vector((x, y + bulge + f * math.sin(math.pi * u) ** 0.5 * math.sin(math.pi * v) ** 0.5, z))
 
 
-seat = tag(sling('SeatSling', 14, 12, seat_pt), '#6b3a2f', 0.84)
+seat = tag(sling('SeatSling', 14, 12, seat_pt), '#a64931', 0.84)
 C.solidify(seat, 0.0025, offset=-1)
-backsl = tag(sling('BackSling', 12, 14, back_pt), '#6b3a2f', 0.84)
+backsl = tag(sling('BackSling', 12, 14, back_pt), '#a64931', 0.84)
 C.solidify(backsl, 0.0025, offset=-1)
 sleeves = []
 for s in (-1, 1):   # fabric wrapped round the seat rails and back uprights
     sleeves.append(tag(C.curve_tube('SeatSleeve', [(s * SX, YF + 0.01, HS), (s * SX, YB - 0.01, HS)], 0.0165, sides=8),
-                       '#603329', 0.86))
+                       '#80311e', 0.86))
     k0, k1 = 0.09 / (BACK_TOP - HS), 0.97
     p0 = Vector((s * SX, YB, HS)).lerp(Vector((s * (SX - 0.012), YB + BACK_LEAN, BACK_TOP)), k0)
     p1 = Vector((s * SX, YB, HS)).lerp(Vector((s * (SX - 0.012), YB + BACK_LEAN, BACK_TOP)), k1)
-    sleeves.append(tag(C.curve_tube('BackSleeve', [p0, p1], 0.0165, sides=8), '#603329', 0.86))
+    sleeves.append(tag(C.curve_tube('BackSleeve', [p0, p1], 0.0165, sides=8), '#80311e', 0.86))
 sleeves.append(tag(C.curve_tube('TopSleeve', [(-(SX - 0.02), YB + BACK_LEAN, BACK_TOP), (SX - 0.02, YB + BACK_LEAN, BACK_TOP)],
-                                0.0175, sides=8), '#603329', 0.86))
+                                0.0175, sides=8), '#80311e', 0.86))
 hems = [tag(C.curve_tube('FrontHem', [seat_pt(u, 0) + Vector((0, -0.004, 0)) for u in [i / 16 for i in range(17)]], 0.006),
             '#3a1a16', 0.8),
         tag(C.curve_tube('BackHem', [back_pt(u, 0) + Vector((0, 0.002, -0.004)) for u in [i / 16 for i in range(17)]], 0.006),
@@ -157,14 +157,57 @@ for j in range(3):
         a0, a1 = j * RS + i, j * RS + (i + 1) % RS
         cf.append((a0, a0 + RS, a1 + RS, a1))
 cf.append(tuple(range(3 * RS, 4 * RS)))
-cup = tag(C.mesh_object('DrinkHolder', cv, cf), '#603329', 0.88)
+cup = tag(C.mesh_object('DrinkHolder', cv, cf), '#80311e', 0.88)
 C.solidify(cup, 0.002, offset=-1)
 plastic.append(C.curve_tube('DrinkRim', [(hx + math.cos(a) * 0.042, hy + math.sin(a) * 0.042, hz + 0.002)
                                          for a in [2 * math.pi * k / 20 for k in range(21)]], 0.004, sides=6))
 # fabric tab stitched to the armrest rail, holding the drink holder
 tab_pts = C.resample([(SX + 0.012, hy, ARM_Z - 0.004), (hx - 0.03, hy, hz + 0.004), (hx - 0.04, hy, hz - 0.03)], 6)
-tab = tag(C.strip('HolderTab', tab_pts, [(0, -1, 0)] * 6, 0.045, 0.003), '#603329', 0.88)
+tab = tag(C.strip('HolderTab', tab_pts, [(0, -1, 0)] * 6, 0.045, 0.003), '#80311e', 0.88)
 fabric = [seat, backsl, *sleeves, *hems, cup, tab]
+
+# Throw over the right side of the back rest. Row spacing follows the bent
+# cross section. Woven stripes and loose fringe wrap over both faces.
+profiles=[
+ (.194,.55),(.203,.57),(.204,.575),(.206,.593),(.208,.599),(.21,.614),(.211,.619),
+ (.215,.637),(.221,.677),(.24,.735),(.255,.794),(.266,.85),(.27,.879),(.282,.898),
+ (.30,.906),(.32,.904),(.336,.89),(.343,.864),(.343,.815),(.343,.729),(.345,.681),
+ (.346,.667),(.346,.662),(.347,.647),(.348,.64),(.348,.625),(.35,.62),(.351,.6)]
+cols=15
+rows=[]
+for i,(yy,zz) in enumerate(profiles):
+    row=[]
+    for j in range(cols+1):
+        t=j/cols
+        bow=math.sin(16*t+zz*5)*.005+.003*math.sin(32*t-zz*4)
+        sag=(1-min(1,(zz-.55)/.34))*.022*t
+        row.append((.018+.194*t+.005*math.sin(zz*7),yy+bow,zz-sag+.003*math.sin(t*7)))
+    rows.append(row)
+# Assemble neighbouring rows of like coloured fabric.
+for colour,starts in [('#e2c69c',[0,2,4,*range(6,21),22,24,26]),('#b23c24',[1,3,5,21,23,25])]:
+    verts,faces=[],[]
+    for k in starts:
+        base=len(verts)
+        verts+=rows[k]+rows[k+1]
+        for j in range(cols):
+            a=base+j
+            faces.append((a,a+1,a+2+cols,a+1+cols))
+    cover=C.mesh_object('Throw',verts,faces)
+    C.weld(cover)
+    fabric.append(tag(cover,colour,.89))
+edging=[]
+for row in (rows[0],rows[-1]):
+    edging.append(C.curve_tube('Frayed hem',row,.00235,sides=4))
+    for j,v in enumerate(row):
+        x,y,z=v
+        fringe=[v,(x-.0015,y-.001,z-.014),(x+.003*math.sin(j*4),y+.002,z-.03-.004*math.sin(j))]
+        edging.append(C.curve_tube('Fringe',fringe,.00185,sides=4))
+for side in (0,cols):
+    edging.append(C.curve_tube('Folded edge',[row[side] for row in rows],.0023,sides=4))
+fabric.append(tag(C.join(edging,'Fringe'),'#dbba90',.93))
+for obj in fabric:
+    if obj.modifiers:
+        C.apply_modifiers(obj)
 
 # stitching along the hems and sleeves
 surf = C.Surface([seat, backsl, *sleeves])
@@ -180,13 +223,14 @@ C.empty('SeatAnchor', (0, (YF + YB) / 2, HS - 0.03), root)
 
 # ------------------------------------------------------------------ materials, bake, assemble
 weave = C.weave_normal('chair_weave_normal', TEX, period=7, strength=1.5)
+C.merge_flat_panels(2.4)
 C.unwrap_uv1(fabric, uv0_tile=0.1)
 base_p, orm_p = C.bake_weathering(fabric, 'chair_fabric', TEX, size=1024, dirt_height=0.0, fade=0.45,
                                   edge_wear=0.35, stains=0.18, ao_distance=0.1, seed=5.0)
 M_FABRIC = C.baked_material('ChairFabric', base_p, orm_p, weave, 0.45, cull=False)
-M_FRAME = C.pbr('ChairFrame', C.srgb('#23262a'), 0.42, metal=0.35)
+M_FRAME = C.pbr('ChairFrame', C.srgb('#383739'), 0.42, metal=0.35)
 M_PLASTIC = C.pbr('ChairPlastic', C.srgb('#141414'), 0.62)
-M_BOLT = C.pbr('ChairRivet', C.srgb('#8f8d86'), 0.35, metal=1.0)
+M_BOLT = C.pbr('ChairRivet', C.srgb('#d3aa69'), 0.35, metal=.63)
 M_THREAD = C.pbr('Thread', C.srgb('#b09a86'), 0.9)
 for o in fabric:
     C.set_material(o, M_FABRIC)
@@ -209,8 +253,8 @@ for o in bpy.context.scene.objects:
         o.parent = root
 
 print(f'[chair] triangles: {C.triangle_count()}')
-print(f'[chair] exported {OUT_GLB} ({C.export_glb(OUT_GLB) / 1024:.0f} KB)')
+print(f'[chair] exported {OUT_GLB} ({C.export_glb(OUT_GLB,tangents=True) / 1024:.0f} KB)')
 print(f'[chair] saved .blend ({C.save_blend(os.path.join(SRC, "chair.blend")) / 1024:.0f} KB)')
 if PREVIEW:
-    C.preview(os.path.join(SRC, 'preview.png'), (1.0, -1.45, 1.0), (0, 0.0, 0.4), key_loc=(0.4, -1.6, 0.7))
+    C.preview(os.path.join(SRC, 'preview.png'), (1.11, -1.69, 1.08), (0, 0.0, 0.435), key_loc=(0.4, -1.6, 0.97), size=(900,840), samples=24)
     print('[chair] preview rendered')

@@ -1,0 +1,20 @@
+Lunar surface textures
+
+moon_4k.jpg
+Moon albedo map by Ruslan Kabatsayev, derived from LROC WAC observations.
+Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+Source https://github.com/Stellarium/stellarium/blob/master/textures/moon_4k.jpg
+
+moon_normals.png
+Copyright Stellarium Team. GNU General Public License version 2 or later.
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+Source https://github.com/Stellarium/stellarium/blob/master/textures/moon_normals.png
+
+Both original image files are distributed unchanged with their respective
+licenses. Campfire computes viewing geometry, phase, surface lighting and
+atmospheric scattering at render time. The texture credits and licenses
+apply to the indicated assets.
+
+See Stellarium credits, sections 4 and 4.2
+https://github.com/Stellarium/stellarium/blob/master/CREDITS.md

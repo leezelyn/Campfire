@@ -33,7 +33,7 @@ SRC = os.path.join(C.REPO, 'assets', 'source', 'lantern')
 TEX = os.path.join(SRC, 'textures')
 PREVIEW = '--preview' in sys.argv
 
-PAINT = '#2b4560'        # faded cobalt enamel — a cool counterpoint to the warm flame
+PAINT = '#276256'        # spruce green enamel — a cool counterpoint to the warm flame
 TUBE_X = 0.108           # side air tubes (centre line) — the lantern's defining silhouette
 TUBE_R = 0.0085
 FLAME_Z = 0.155          # LightAnchor: centre of the flame
@@ -85,7 +85,7 @@ painted.append(tag(C.lathe('HoodInner', [
 for i in range(12):
     a = 2 * math.pi * (i + 0.5) / 12
     n = Vector((math.cos(a), math.sin(a), 0))
-    painted.append(tag(C.rounded_box(f'Vent{i}', (0.009, 0.0045, 0.0016), n * 0.0615 + Vector((0, 0, 0.2885)),
+    painted.append(tag(C.rounded_box(f'Vent{i}', (0.012, 0.013, 0.0025), n * 0.0624 + Vector((0, 0, 0.2885)),
                                      normal=n, tangent=(0, 0, 1), p=4.0, res=2), '#0e0d0c', 0.9))
 
 # charred flat wick
@@ -175,14 +175,31 @@ cap = C.lathe('FillerCap', [(0.0, 0.0), (0.0125, 0.0), (0.0125, 0.007), (0.0105,
 place(cap, Matrix.Translation((0.050, 0.046, 0.083)) @ Matrix.Rotation(math.radians(-18), 4, Vector((-1, 1, 0)).normalized()))
 brass.append(cap)
 
+# Crossing guard wires form an X on each side, following the bulge of the globe.
+for s in (-1,1):
+    for twist in (-1,1):
+        pts=[]
+        for j,(z,r) in enumerate([(.108,.054),(.13,.078),(.152,.084),(.176,.086),(.204,.084),(.231,.076),(.251,.071)]):
+            a=s*math.pi/2+twist*(j-3)*.216
+            pts.append((r*math.cos(a),r*math.sin(a),z))
+        wire.append(C.curve_tube('Cross guard',C.catmull(pts,2),.0017,sides=4))
+for z,r,w in [(.012,.097,.005),(.057,.1055,.004),(.270,.0795,.005),(.304,.0715,.004)]:
+    brass.append(C.lathe('Braze',[(r-.004,z-w*.6),(r,z-w*.45),(r,z+w*.45),(r-.005,z+w*.55)],28))
+for j in range(14):
+    a=j*math.tau/14
+    x,z=.01265*math.cos(a),.1025+.01265*math.sin(a)
+    brass.append(C.curve_tube('Knurl',[(x,-.081,z),(x,-.085,z)],.00105,sides=4))
+# A raised index on the rotary wick dial.
+wire.append(C.curve_tube('Indicator',[(0,-.0875,.1025),(.006,-.0875,.108)],.0012,sides=5))
+C.merge_flat_panels(1.5)
 # ------------------------------------------------------------------ materials, bake, assemble
 C.unwrap_uv1(painted + frame, uv0_tile=0.1)
 base_p, orm_p = C.bake_weathering(painted + frame, 'lantern_paint', TEX, size=1024, dirt_height=0.03, fade=0.3,
                                   edge_wear=0.25, ao_distance=0.04, seed=11.0,
                                   chips=1.25, chip_color='#6e6c66', soot_top=(0.255, 0.31, 0.75), metal=True)
 M_PAINT = C.baked_material('LanternPaint', base_p, orm_p, None)
-M_WIRE = C.pbr('LanternWire', C.srgb('#7d7b75'), 0.6, metal=1.0)
-M_BRASS = C.pbr('LanternBrass', C.srgb('#8c6a36'), 0.45, metal=1.0)
+M_WIRE = C.pbr('LanternWire', C.srgb('#78604a'), .5, metal=.62)
+M_BRASS = C.pbr('LanternBrass', C.srgb('#d8a257'), .39, metal=.65)
 M_GLOW = C.pbr('LanternGlow', C.srgb('#ffd9a0'), 0.4, emission=C.srgb('#ffb259'), emission_strength=2.4)
 
 # glass (replaced at runtime by ModelRegistry.lantern.prepare; kept physically sensible for Blender)

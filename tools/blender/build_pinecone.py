@@ -29,7 +29,7 @@ SRC = os.path.join(C.REPO, 'assets', 'source', 'pinecone')
 TEX = os.path.join(SRC, 'textures')
 PREVIEW = '--preview' in sys.argv
 
-N_SCALES = 60
+N_SCALES = 76
 H = 0.15                  # height of the scale-bearing axis
 GA = math.pi * (3 - math.sqrt(5))
 
@@ -50,20 +50,20 @@ parts.append(tag(C.lathe('Axis', [
     (0.013, 0.055), (0.007, 0.075), (0.0, 0.080)
 ], 8), '#3b2416', 0.9))
 
-STATIONS = (0.0, 0.35, 0.75, 1.0)
+STATIONS = (0.0, .26, .63, .82, .94, 1.)
 
 
 def scale_mesh(name, l, w, th):
-    """Low-poly woody scale (26 tris): a wedge lofted through 4 diamond sections — narrow stalk, broad
+    """Low-poly woody scale (44 tris): a wedge lofted through six diamond sections — narrow stalk, broad
     apophysis with a raised transverse keel on top — closed with a rounded tip."""
     verts, faces, tip = [], [], []
     for u in STATIONS:
-        ww = w * (0.35 + 0.75 * u) * (0.75 if u == 1.0 else 1.0)
-        top = th * (0.5 + 2.2 * u ** 3) * (0.55 if u == 1.0 else 1.0)
+        ww = w * (0.35 + 0.75 * u) * (max(.23,1-4*(u-.82)) if u>.82 else 1.0)
+        top = th * (0.5 + 2.2 * u ** 3) * (.45 if u==1 else .74 if u>.9 else 1.)
         bot = -th * 0.45
         x = l * u
         for y, z in ((-ww / 2, 0.0), (0.0, top), (ww / 2, 0.0), (0.0, bot)):
-            verts.append((x, y, z + 0.18 * l * u * u))     # curl the scale slightly outward
+            verts.append((x, y, z + 0.22 * l * u * u))     # curl the scale slightly outward
             tip.append(min(1.0, max(0.0, (u - 0.55) / 0.35)))
     for s_ in range(len(STATIONS) - 1):
         for k in range(4):
@@ -81,10 +81,10 @@ def scale_mesh(name, l, w, th):
 
 for i in range(N_SCALES):
     t = i / (N_SCALES - 1)                               # base 0 → tip 1
-    a = i * GA
+    a = i * GA + .038*math.sin(i*2.1)
     prof = math.sin(math.pi * (0.06 + 0.88 * t)) ** 0.8  # small at both ends, largest below the middle
     prof *= 1.0 - 0.25 * t
-    l = 0.012 + 0.030 * prof                             # scale length
+    l = .012 + (.029+.003*math.sin(i*1.85))*prof                             # scale length
     w = 0.85 * l + 0.007
     th = 0.0042
     elev = math.radians(-25 + 85 * t ** 1.3)             # droop at the base, point up near the tip
@@ -94,14 +94,18 @@ for i in range(N_SCALES):
          @ Matrix.Rotation(-elev, 4, 'Y'))
     ob.data.transform(m)
     shade = 0.85 + 0.3 * ((i * 0.618) % 1.0)
-    base = tuple(int(c * shade) for c in (0x4c, 0x2b, 0x19))
+    base = tuple(int(c * shade) for c in (0x65, 0x37, 0x20))
     parts.append(tag(ob, '#%02x%02x%02x' % base, 0.88))
 
+groups = {}
+for ob in parts:
+    groups.setdefault(round(ob['cf_color'][0]*52),[]).append(ob)
+parts=[C.join(items,items[0].name) for items in groups.values()]
 for o in parts:
     o.parent = root
 C.unwrap_uv1(parts, uv0_tile=0.05)
 base_p, orm_p = C.bake_weathering(parts, 'pinecone', TEX, size=512, dirt_height=0.0, fade=0.0,
-                                  edge_wear=0.35, ao_distance=0.02, seed=41.0, tip_color='#7e6a54')
+                                  edge_wear=0.35, ao_distance=0.02, seed=41.0, tip_color='#a47c52')
 M_CONE = C.baked_material('Pinecone', base_p, orm_p, None)
 for o in parts:
     C.set_material(o, M_CONE)

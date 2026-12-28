@@ -97,6 +97,22 @@ def bevel(obj, width, segments=2):
     apply_modifiers(obj)
 
 
+def merge_flat_panels(degrees):
+    """Dissolve shallow edges before creating the bake UVs. Preserve seams and sharp corners."""
+    for obj in bpy.context.scene.objects:
+        if obj.type != 'MESH':
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(degrees),
+                                 verts=list(bm.verts), edges=list(bm.edges),
+                                 delimit={'UV', 'SHARP', 'MATERIAL', 'NORMAL'})
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+
+
 def join(objs, name):
     objs = [o for o in objs if o is not None]
     bpy.ops.object.select_all(action='DESELECT')
@@ -535,7 +551,7 @@ def bake_weathering(objs, name, out_dir, size=1024, dirt_height=0.12, fade=0.4, 
                     stains=0.0, soot_front=0.0, ao_distance=0.2, seed=0.0,
                     chips=0.0, chip_color='#6c6a64', soot_top=None, metal=False,
                     soot_bottom=None, rust=0.0, patterns=False, glow_z=(0.0, 1.0), normal_depth=0.0025,
-                    tip_color=None, glow_colors=('#7a1e04', '#ffb066'), aux_size=512):
+                    tip_color=None, glow_colors=('#7a1e04', '#ffb066'), aux_size=512, grain_contrast=0.0):
     """Bake a weathered base colour and ORM (AO / roughness / metal) into UV1 for `objs`.
 
     Each object supplies its own look through custom properties:
@@ -680,6 +696,9 @@ def bake_weathering(objs, name, out_dir, size=1024, dirt_height=0.12, fade=0.4, 
         streak = noise(26.0, 5.0, 0.6, (1, 1, 0.04))
         fibre = noise(150.0, 2.0, 0.5, (1, 1, 0.05))
         f3 = op('ADD', 0.82, op('MULTIPLY', mr(streak, 0.3, 0.7), 0.3))
+        if grain_contrast:
+            grain = op('ADD', mr(streak, 0.36, 0.65, -0.21, 0.10), mr(fibre, 0.34, 0.66, -0.24, 0.18))
+            f3 = op('ADD', f3, op('MULTIPLY', grain, grain_contrast))
         h3 = op('ADD', 0.4, op('ADD', op('MULTIPLY', streak, 0.12), op('MULTIPLY', fibre, 0.1)))
         # 4 charcoal: alligator cells, deep cracks that glow
         mp = N('ShaderNodeMapping')
@@ -896,13 +915,30 @@ def triangle_count():
     return tris
 
 
-def export_glb(path):
+def export_glb(path, *, tangents=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if tangents:
+        for obj in bpy.context.scene.objects:
+            if obj.type != 'MESH':
+                continue
+            # MikkTSpace uses the active render UV.
+            channels = {n.uv_map for m in obj.data.materials if m and m.use_nodes
+                        for n in m.node_tree.nodes if n.type == 'NORMAL_MAP' and n.uv_map}
+            if len(channels) > 1:
+                raise ValueError(f'{obj.name} needs separate meshes for different normal map UVs')
+            if channels:
+                obj.data.uv_layers[channels.pop()].active_render = True
+            if any(len(p.vertices) > 4 for p in obj.data.polygons):
+                bm = bmesh.new()
+                bm.from_mesh(obj.data)
+                bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+                bm.to_mesh(obj.data)
+                bm.free()
     bpy.ops.export_scene.gltf(
         filepath=path, export_format='GLB', use_selection=False,
         export_apply=True, export_extras=True, export_yup=True,
         export_lights=False, export_cameras=False, export_animations=False,
-        export_texcoords=True, export_normals=True, export_tangents=False,
+        export_texcoords=True, export_normals=True, export_tangents=tangents,
         export_image_format='AUTO', export_materials='EXPORT')
     return os.path.getsize(path)
 
@@ -917,7 +953,7 @@ def save_blend(path):
     return os.path.getsize(path)
 
 
-def preview(path, cam_loc, target, key_loc=(0.8, -2.5, 1.2), size=(900, 700), samples=48):
+def preview(path, cam_loc, target, key_loc=(0.8, -2.5, 1.2), size=(900, 700), samples=48, floor_size=6):
     sc = bpy.context.scene
     cam = link(bpy.data.objects.new('PreviewCam', bpy.data.cameras.new('PreviewCam')))
     cam.location = cam_loc
@@ -931,7 +967,8 @@ def preview(path, cam_loc, target, key_loc=(0.8, -2.5, 1.2), size=(900, 700), sa
     w.use_nodes = True
     w.node_tree.nodes['Background'].inputs[0].default_value = (0.22, 0.27, 0.38, 1)
     w.node_tree.nodes['Background'].inputs[1].default_value = 0.7
-    bpy.ops.mesh.primitive_plane_add(size=6)
+    bpy.ops.mesh.primitive_plane_add(size=floor_size)
+    sc.cycles.use_denoising = False
     sc.cycles.samples = samples
     sc.render.resolution_x, sc.render.resolution_y = size
     sc.render.filepath = path

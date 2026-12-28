@@ -29,10 +29,10 @@ SRC = os.path.join(C.REPO, 'assets', 'source', 'woodpile')
 TEX = os.path.join(SRC, 'textures')
 PREVIEW = '--preview' in sys.argv
 
-BARK = '#4a3e33'
-SPLIT = '#8c7458'           # weathered, slightly grey split faces
-END = '#8e7152'
-ARC = 7                          # segments along the bark arc
+BARK = '#60422f'
+SPLIT = '#bb8c58'           # weathered, slightly grey split faces
+END = '#bf905c'
+ARC = 11                         # segments along the bark arc
 
 random.seed(11)
 C.reset()
@@ -51,15 +51,21 @@ def split_piece(name, R, span, length, a0):
     Returns (bark, faces, ends) objects sharing the log's frame (origin on the pith)."""
     r_in = 0.14 * R
     angs = [a0 - span / 2 + span * i / ARC for i in range(ARC + 1)]
-    wob = [1 + 0.04 * math.sin(3 * a + R * 40) for a in angs]
+    wob = [1 + 0.08*math.sin(3*a+R*40)+.036*math.sin(16*a) for a in angs]
     outer = [(R * w * math.cos(a), R * w * math.sin(a)) for a, w in zip(angs, wob)]
     inner = [(r_in * math.cos(angs[-1]), r_in * math.sin(angs[-1])), (r_in * math.cos(angs[0]), r_in * math.sin(angs[0]))]
     ring = outer + inner                                   # closed polygon, CCW
-    zs = [0.0, length * 0.5, length]
+    zs = [0.,length*.10,length*.34,length*.63,length*.89,length]
     bend = lambda z: 0.006 * math.sin(math.pi * z / length)   # noqa: E731
 
     def section(z):
-        return [(x, y + bend(z), z) for x, y in ring]
+        out=[]
+        for j,(x,y) in enumerate(ring):
+            along=z/length
+            w=1+.04*math.sin(j*1.21+span+along*6)+.04*along
+            serration=.0035*math.cos(4*j+length*100)+.005*math.sin(j*.7)
+            out.append((w*x,w*y+bend(z),z+serration))
+        return out
 
     def band(idx_from, idx_to, nm):
         """Side band between consecutive ring vertices idx_from..idx_to (inclusive), all z stations."""
@@ -102,13 +108,16 @@ for layer, (y, zs_) in enumerate(LAYERS):
     for zc in zs_:
         R = random.uniform(0.08, 0.095)
         span = random.choice((math.pi / 2, 2 * math.pi / 3, 0.55 * math.pi))
-        length = random.uniform(0.48, 0.56)
+        length = random.uniform(0.465, 0.584)
         # bark mostly up or down alternately; small random roll
         roll = (math.pi / 2 if (n + layer) % 2 else -math.pi / 2) + random.uniform(-0.35, 0.35)
+        BARK=['#553b29','#684733','#614637','#48372b'][n%4]
+        END=['#c48a50','#ba8a5f','#b9824d'][n%3]
+        SPLIT=['#bd8653','#b79165','#c3945c'][n%3]
         objs = split_piece(f'Split{n}', R, span, length, 0.0)
         c = centroid(R, span, 0.0)
         # piece frame: log axis (local Z) → world X; roll about it; centroid to the slot
-        m = (Matrix.Translation((random.uniform(-0.025, 0.025), zc, y)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
+        m = (Matrix.Translation((random.uniform(-.056,.056), zc+random.uniform(-.008,.008), y)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
              @ Matrix.Rotation(roll, 4, 'Z') @ Matrix.Translation((-c.x, -c.y, -length / 2)))
         for o in objs:
             o.matrix_world = m
@@ -118,17 +127,18 @@ for layer, (y, zs_) in enumerate(LAYERS):
         n += 1
 bpy.context.view_layer.update()
 
+C.merge_flat_panels(1.2)
 C.unwrap_uv1(pieces, uv0_tile=0.1)
 base_p, orm_p, nrm_p, _ = C.bake_weathering(
-    pieces, 'woodpile', TEX, size=512, dirt_height=0.0, fade=0.3, edge_wear=0.15, ao_distance=0.05,
-    seed=61.0, patterns=True, normal_depth=0.003)
+    pieces, 'woodpile', TEX, size=768, dirt_height=0.0, fade=0.3, edge_wear=0.15, ao_distance=0.05,
+    seed=61.0, patterns=True, normal_depth=.0032, grain_contrast=.75)
 M = C.baked_material('StackedWood', base_p, orm_p, nrm_p, 0.9, normal_uv='UV1')
 for o in pieces:
     C.set_material(o, M)
 C.join(pieces, 'Pile')
 
 print(f'[woodpile] triangles: {C.triangle_count()}')
-print(f'[woodpile] exported {OUT_GLB} ({C.export_glb(OUT_GLB) / 1024:.0f} KB)')
+print(f'[woodpile] exported {OUT_GLB} ({C.export_glb(OUT_GLB,tangents=True) / 1024:.0f} KB)')
 print(f'[woodpile] saved .blend ({C.save_blend(os.path.join(SRC, "woodpile.blend")) / 1024:.0f} KB)')
 if PREVIEW:
     C.preview(os.path.join(SRC, 'preview.png'), (0.75, -0.9, 0.6), (0, 0, 0.12), key_loc=(0.6, -0.9, 1.0))

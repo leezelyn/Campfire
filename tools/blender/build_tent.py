@@ -36,6 +36,8 @@ import sys
 
 import bpy          # must come first: with the pip "bpy" module, bmesh/mathutils become importable after it
 import bmesh
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cf_common as C
 import numpy as np
 from mathutils import Vector
 
@@ -55,8 +57,8 @@ EAVE_Z = 0.035    # fly hem sits just above the ground (ventilation gap)
 RIDGE_SAG = 0.035
 PANEL_SAG = 0.075
 THICK = 0.003     # canvas thickness (solidified, visible at hems and the door edge)
-DOOR_BOTTOM = 0.29   # half width of the door opening at the ground
-DOOR_TOP = 0.15      # half width at the top of the opening
+DOOR_BOTTOM = 0.355   # half width of the door opening at the ground
+DOOR_TOP = 0.184      # half width at the top of the opening
 DOOR_H = 0.70
 ANCHOR = Vector((0.0, -(D / 2 - 0.30), 0.50))   # glTF (0, 0.5, 0.675): same as the v1 in-tent light
 WEAVE_TILE_M = 0.15                              # UV0: one weave tile per 15 cm (~2.9 mm thread pitch)
@@ -383,8 +385,8 @@ weave = make_weave_normal()
 
 # -- fly (outer canvas)
 fly_parts = [
-    build_roof('FlyRoofL', -1, 28, 48),
-    build_roof('FlyRoofR', +1, 28, 48),
+    build_roof('FlyRoofL', -1, 25, 42),
+    build_roof('FlyRoofR', +1, 25, 42),
     build_end_wall('FlyBack', False, 28, 30),
 ]
 front = build_end_wall('FlyFront', True, 28, 30)
@@ -411,14 +413,55 @@ def door_outline_pts(inset=0.012, n=14):
     x, z = corners[-1]
     pts.append((x, front_surface_y(x, z) - 0.003, z))
     return pts
+# Two arched storm flaps per side. An independent liner gives the
+# openings a dark underside even when the canvas catches the firelight.
+vents,bindings=[],[]
+for side in (-1,1):
+    outward=Vector((.79*side,0,.62)).normalized()
+    for v0 in (.264,.736):
+        cols=10
+        hood, liner, uv, faces=[],[],[],[]
+        for k in range(5):
+            a=k/4
+            for j in range(cols+1):
+                b=j/cols
+                u=.571+.233*a
+                v=v0+(b-.5)*(.193-.037*a)
+                surface=roof_point(u,v,side)
+                rise=.005+.109*math.sin(math.pi*b)**.69*(1-a)**1.4
+                hood.append(surface+rise*outward)
+                liner.append(surface+outward*.004)
+                uv.append((u*SLOPE/WEAVE_TILE_M,v*D/WEAVE_TILE_M))
+                if k and j:
+                    idx=(k-1)*(cols+1)+j-1
+                    f=(idx,idx+cols+1,idx+cols+2,idx+1)
+                    faces.append(f if side>0 else tuple(reversed(f)))
+        fly_parts.append(mesh_object('Awning',hood,faces,uv))
+        liner_face=[*hood[:cols+1],*liner[:cols+1]]
+        liner_quads=[(j,j+1,j+cols+2,j+cols+1) for j in range(cols)]
+        vents.append(mesh_object('Liner',liner_face,liner_quads))
+        bindings.append(curve_tube('Vent binding',hood[:cols+1],.008,sides=6))
+    # Double lower hem / reinforced edge with a narrow stitched bead.
+    line=[roof_point(.079,v,side)+outward*.007 for v in np.linspace(0,1,37)]
+    bindings.append(curve_tube('Skirt welt',line,.006,sides=4))
+    pts=[]
+    for a in np.linspace(0,1,37):
+        pts.extend([roof_point(u,a,side)+outward*.004 for u in (.002,.04,.079)])
+    strips=[(k*3+i,k*3+i+1,k*3+i+4,k*3+i+3) for k in range(36) for i in range(2)]
+    if side<0:
+        strips=[tuple(reversed(f)) for f in strips]
+    bindings.append(mesh_object('Lapped skirt',pts,strips))
+vent_mesh=join(vents,'VentMesh')
+vent_mesh.parent=root
+vent_mesh.data.materials.append(pbr_material('VentLining',srgb('#171d1b'),.98,cull=False))
 fly = join(fly_parts, 'Fly')
 weld(fly, 2e-4)
 solidify(fly, THICK)
 fly.parent = root
 
 # -- seam binding / hems / zipper tape (TentTrim)
-trim = []
-N = 48
+trim = bindings
+N = 44
 trim.append(curve_tube('TrimRidge', [(0, D / 2 - v * D, ridge_z(v) + 0.006) for v in np.linspace(0, 1, N)], 0.009))
 for front_end in (False, True):
     v = 1.0 if front_end else 0.0
@@ -446,14 +489,14 @@ for j in range(RL + 1):
     for i in range(RR):
         a = 2 * math.pi * i / RR
         ripple = 1 + 0.1 * math.sin(x * 55 + a * 2) + 0.05 * math.sin(x * 130 + a * 3)
-        r = 0.03 * taper * ripple
+        r = 0.037 * taper * ripple
         rverts.append((x, math.cos(a) * r * 0.72, math.sin(a) * r - bow))
 for j in range(RL):
     for i in range(RR):
         a0, a1 = j * RR + i, j * RR + (i + 1) % RR
-        rfaces.append((a0, a0 + RR, a1 + RR, a1))
-rfaces.append(tuple(range(RR)))                                     # end caps
-rfaces.append(tuple(reversed(range(RL * RR, RL * RR + RR))))
+        rfaces.append((a0,a1,a1+RR,a0+RR))
+rfaces.append(tuple(reversed(range(RR))))                                     # end caps
+rfaces.append(tuple(range(RL * RR, RL * RR + RR)))
 roll = mesh_object('DoorRoll', rverts, rfaces, [(v[0] / WEAVE_TILE_M, math.atan2(v[2], v[1]) * 0.03 / WEAVE_TILE_M) for v in rverts])
 roll.parent = door
 roll.location = (0, 0, 0)
@@ -599,12 +642,12 @@ glow.parent = root
 glow['noCastShadow'] = True
 
 # ---------------------------------------------------------------- materials & baking
-M_TRIM = pbr_material('TentTrim', srgb('#2f372c'), 0.82)
+M_TRIM = pbr_material('TentTrim', srgb('#293931'), 0.82)
 M_INNER = pbr_material('InnerFabric', srgb('#9c8a6c'), 0.9, normal_img=weave, normal_strength=0.25, cull=False)
 M_FLOOR = pbr_material('TentFloor', srgb('#2b2d29'), 0.62, cull=False)
 M_METAL = pbr_material('PoleMetal', srgb('#4a4d50'), 0.4, metal=1.0)
-M_CORD = pbr_material('Cordage', srgb('#9c8b66'), 0.93)
-M_BAG = pbr_material('SleepingBag', srgb('#5b3a2c'), 0.66)
+M_CORD = pbr_material('Cordage', srgb('#c19767'), 0.93)
+M_BAG = pbr_material('SleepingBag', srgb('#8e432c'), 0.66)
 M_LAMP = pbr_material('LampBody', srgb('#26282a'), 0.5)
 M_GLOW = pbr_material('LampGlow', srgb('#ffd79a'), 0.4, emission=srgb('#ffb866'), emission_strength=2.5)
 
@@ -713,8 +756,8 @@ def mix_col(a, b, fac):
     return m.outputs[2]
 
 
-CANVAS = srgb('#4f5d44')      # olive/sage cotton-poly canvas
-FADED = srgb('#77806a')       # sun-bleached ridge
+CANVAS = srgb('#656b52')      # olive/sage cotton-poly canvas
+FADED = srgb('#95916f')       # sun-bleached ridge
 MUD = srgb('#3a2f24')
 SOOT = srgb('#1d1c1a')
 # base colour variation (large blotches + weave-scale mottling)
@@ -770,6 +813,7 @@ for ob in (fly, roll):
 
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
+scene.cycles.use_denoising=False
 scene.cycles.samples = 16
 bake_world = bpy.data.worlds.new('BakeWorld')
 bake_world.light_settings.distance = 0.35          # AO reach: creases, seams, under the door roll
@@ -877,12 +921,7 @@ for ob in scene.objects:
 print(f'[tent] triangles: {tris}')
 
 # ---------------------------------------------------------------- export
-bpy.ops.export_scene.gltf(
-    filepath=OUT_GLB, export_format='GLB', use_selection=False,
-    export_apply=True, export_extras=True, export_yup=True,
-    export_lights=False, export_cameras=False, export_animations=False,
-    export_texcoords=True, export_normals=True, export_tangents=False,
-    export_image_format='AUTO', export_materials='EXPORT')
+C.export_glb(OUT_GLB,tangents=True)
 print(f'[tent] exported {OUT_GLB} ({os.path.getsize(OUT_GLB) / 1024:.0f} KB)')
 
 bpy.ops.file.pack_all()
@@ -907,7 +946,7 @@ if PREVIEW:
     world.node_tree.nodes['Background'].inputs[0].default_value = (0.2, 0.26, 0.4, 1)
     world.node_tree.nodes['Background'].inputs[1].default_value = 0.6
     bpy.ops.mesh.primitive_plane_add(size=8)
-    scene.cycles.samples = 48
+    scene.cycles.samples = 22
     scene.render.resolution_x, scene.render.resolution_y = 960, 640
     scene.render.filepath = os.path.join(SRC_DIR, 'preview.png')
     bpy.ops.render.render(write_still=True)

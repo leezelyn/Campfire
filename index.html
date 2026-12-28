@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>夜间篝火 · Three.js</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff9a42' d='M15 1C17 10 3 11 7 21A10 10 0 0026 15L24 9L21 14Q22 6 15 1Z'/%3E%3Cpath fill='%23ffe5a7' d='M15 12Q24 24 16 25Q8 24 15 12'/%3E%3Cpath stroke='%23b46e39' stroke-width='3' stroke-linecap='round' d='M5 29L27 25M5 25L27 29'/%3E%3C/svg%3E">
 <style>
   @font-face {
     font-family: "CampJapanese";
@@ -58,9 +59,11 @@
   #overlay:not(.hidden) ~ #activityStatus,
   #overlay:not(.hidden) ~ #panel,
   #overlay:not(.hidden) ~ #sceneSwitch,
-  #overlay:not(.hidden) ~ #ghCorner { opacity: 0; pointer-events: none; transition: none; }
+  #overlay:not(.hidden) ~ #bdayGear,
+  #overlay:not(.hidden) ~ #ghCorner { visibility: hidden; opacity: 0; pointer-events: none; transition: none; }
   #overlay h1 { font-size: 42px; font-weight: 300; letter-spacing: .35em; margin: 0 0 18px; text-indent: .35em; }
-  #overlay p  { font-size: 15px; color: #b8a98f; margin: 6px 0; letter-spacing: .1em; }
+  #ovEnter { appearance: none; background: none; border: none; cursor: pointer; padding: 0; font: inherit; }
+  #overlay p, #ovEnter { font-size: 15px; color: #b8a98f; margin: 6px 0; letter-spacing: .1em; }
   #overlay .fire-icon { font-size: 64px; margin-bottom: 24px; animation: breathe 2.4s ease-in-out infinite; }
   @keyframes breathe { 0%,100% { transform: scale(1); opacity:.85 } 50% { transform: scale(1.12); opacity:1 } }
 
@@ -72,13 +75,17 @@
   .gh-link svg { width: 17px; height: 17px; fill: currentColor; }
   .gh-link:hover { color: #ffc890; }
   #ovGithub { margin-top: 26px; color: #7d7260; font-size: 13px; }
-  #ghCorner {
-    position: fixed; right: 16px; bottom: 14px; z-index: 5;
-    padding: 6px 11px; border-radius: 999px; color: rgba(220,205,180,.7);
-    background: rgba(8,12,22,.55); border: 1px solid rgba(255,160,70,.16);
-    backdrop-filter: blur(5px); text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  #ghCorner, #bdayGear {
+    position: fixed; bottom: calc(10px + env(safe-area-inset-bottom)); right: 10px; z-index: 5;
+    justify-content: center; width: 44px; height: 44px; color: #e8d7b9bf;
   }
-  #ghCorner:hover { color: #ffc890; border-color: rgba(255,160,70,.4); background: rgba(30,18,8,.7); }
+  #ghCorner svg { width: 21px; height: 21px; filter: drop-shadow(0 2px 2px #000); }
+  #ghCorner:hover { color: #ffc890; }
+  #bdayGear { right: 56px; }
+  #bdayGear::after { left: auto; right: 0; transform: translateY(-6px); }
+  @media(max-width: 740px) {
+    #ghCorner, #bdayGear { top: 55px; bottom: auto; }
+  }
 
   #hud {
     position: fixed; left: 16px; bottom: 14px; z-index: 5;
@@ -126,49 +133,90 @@
   .bl-row button:disabled { opacity: .5; cursor: default; }
   .bl-note { font-size: 11px; color: #a89a84; line-height: 1.5; min-height: 1.5em; }
 
-  #addLog {
-    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
-    z-index: 6; padding: 11px 28px; border-radius: 999px;
-    background: rgba(30,18,8,.85); color: #ffc890;
-    border: 1px solid rgba(255,160,70,.4);
-    font: 15px/1 var(--camp-ui-font); letter-spacing: .15em;
-    cursor: pointer; backdrop-filter: blur(6px);
-    transition: background .15s, box-shadow .15s, opacity .15s;
+  /* Controls keep their full touch target. Only the line art paints over the scene. */
+  #activityBar, #detailBar {
+    position: fixed; left: 50%; bottom: max(4.5vh, calc(26px + env(safe-area-inset-bottom)));
+    transform: translateX(-50%); width: min(516px, calc(100vw - 8px)); z-index: 6;
+    display: flex; align-items: center; justify-content: space-between; pointer-events: none;
   }
-  #addLog:hover { background: rgba(60,32,12,.9); box-shadow: 0 0 18px rgba(255,140,40,.35); }
-  #addLog:active { transform: translateX(-50%) scale(.94); }
-  #addLog:disabled { opacity: .45; cursor: default; box-shadow: none; }
-
-  #activityBar {
-    position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%);
-    z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
-    max-width: 96vw;
-    padding: 7px; border-radius: 14px;
-    background: rgba(8,12,22,.72); border: 1px solid rgba(255,160,70,.16);
-    backdrop-filter: blur(8px);
+  .tool {
+    --accent: #ff9950; --fire: none; --active-stroke: 0;
+    appearance: none; position: relative; display: block; width: 54px; height: 50px;
+    min-width: 0; padding: 0; border: 0; background: none; color: #f1dec1;
+    cursor: pointer; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    transition: color .16s ease, opacity .16s ease;
   }
-  #activityBar button {
-    min-width: 106px; padding: 9px 13px; border-radius: 9px; white-space: nowrap;
-    background: rgba(30,18,8,.78); color: #e7d5bc;
-    border: 1px solid rgba(255,160,70,.28);
-    font: 13px/1 var(--camp-ui-font);
-    cursor: pointer; transition: color .15s, background .15s, box-shadow .15s, opacity .15s;
+  .tool svg {
+    display: block; width: clamp(25px,7.1vw,31px); aspect-ratio: 1; margin: auto;
+    overflow: visible; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round;
+    stroke-linejoin: round; fill: none; filter: drop-shadow(0 2px 3px #070606);
+    transition: transform .16s ease, filter .16s ease;
   }
-  #activityBar button:hover {
-    color: #ffc890; background: rgba(60,32,12,.9);
-    box-shadow: 0 0 14px rgba(255,140,40,.22);
+  .tool .accent, .accent { stroke: var(--accent); }
+  .flame { fill: var(--fire); }
+  .optional { opacity: var(--active-stroke); }
+  #addLog { color: #ffbe79; --accent: #ffe4b1; }
+  #addLog svg { width: 37px; }
+  #torchBtn svg, #detailFire svg { width: 34px; }
+  .tool:disabled { opacity: .42; cursor: default; }
+  .tool.active { --fire: #fc731e; --active-stroke: 1; --accent: #ffac55; color: #ffd086; opacity: 1; }
+  .tool.active svg { filter: drop-shadow(0 0 5px #e56d169e) drop-shadow(0 2px 2px #100c07); }
+  .tool::after {
+    content: attr(aria-label); position: absolute; left: 50%; top: 100%; transform: translate(-50%,-2px);
+    color: #ffe3b7; font: 13px/1.38 var(--camp-ui-font); text-shadow: 0 1px 4px #000, 0 0 9px #311607;
+    pointer-events: none; opacity: 0; white-space: nowrap; transition: opacity .14s ease;
   }
-  #activityBar button:disabled { opacity: .55; cursor: default; box-shadow: none; }
-  #activityBar button.active {
-    color: #ffd7a4; border-color: rgba(255,176,82,.68);
-    background: rgba(76,35,10,.92);
+  .tool:focus-visible { outline: 1px dashed #ffe7b2; outline-offset: -2px; }
+  .tool:focus-visible::after, .tool:active::after { opacity: 1; }
+  @media (hover: hover) {
+    .tool:not(:disabled):hover { color: #fff1d2; }
+    .tool:not(:disabled):hover svg { transform: translateY(-3px); filter: drop-shadow(0 0 6px #e58946); }
+    .tool:hover::after { opacity: 1; }
   }
+  .tool:not(:disabled):active svg { transform: scale(.87); }
   #activityStatus {
-    position: fixed; left: 50%; bottom: 126px; transform: translateX(-50%);
-    z-index: 6; min-height: 18px; max-width: 720px;
-    color: #ffd19a; font: 12px/1.4 var(--camp-ui-font);
-    text-align: center; text-shadow: 0 1px 4px #000;
-    pointer-events: none; letter-spacing: .04em;
+    position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%);
+    width: min(88vw,720px); color: #ffd19a; font: 12px/1.5 var(--camp-ui-font);
+    text-align: center; text-shadow: 0 1px 4px #000; pointer-events: none; letter-spacing: .04em;
+  }
+  #detailBar { justify-content: center; gap: 14px; width: min(520px,calc(100vw - 12px)); color: #ffe2b7; }
+  #detailBar [hidden], #detailBar[hidden], .tool[hidden] { display: none; }
+  #detailHint { text-shadow: 0 1px 4px black; font: 13px/1.6 var(--camp-ui-font); text-align: center; }
+  #detailBar .tool { flex-shrink: 0; }
+  #detailMoon { display: flex; gap: 10px; align-items: center; pointer-events: auto; }
+  #detailMoon output { width: 40px; text-shadow: 0 1px 3px black; font: 14px var(--camp-ui-font); }
+  #detailPhase { accent-color: #f4b266; width: clamp(145px,40vw,230px); }
+  body.inspecting :is(#activityBar,#ghCorner,#hud,#panel,#langSwitch,#sceneSwitch,#bdayGear) { visibility: hidden; }
+  #viewOptions { display: flex; gap: 4px; margin-block: 8px; }
+  #viewOptions button { padding: 5px 2px; flex: 1; color: #ffca8b; background: transparent; border: 1px solid #f9ad692d; border-radius: 5px; font: 12px var(--camp-ui-font); cursor: pointer; }
+  #viewOptions button:hover { background: #ffab5524; }
+  #viewOptions button:disabled { opacity: .44; cursor: default; }
+  #moonCredit { color: #c2ae8f; font: 11px/1.6 var(--camp-ui-font); text-underline-offset: 3px; }
+  #hud { max-width: calc(50vw - 305px); }
+  #panelHead { background: transparent; border: none; color: inherit; font: inherit; width: 100%; }
+  #panel.collapsed { width: max-content; }
+  #panel.collapsed #panelArrow { margin-left: 12px; }
+  #panelBody { max-height: calc(100dvh - 155px); }
+  #panel { z-index: 9; }
+  @media (max-width: 1440px) {
+    #hud { top: max(90px,15vh); bottom: auto; max-width: 90vw; font-size: 10px; }
+  }
+  @media (orientation: portrait) {
+    #hud { top: 90px; bottom: auto; }
+  }
+  @media (max-width: 580px) {
+    #activityBar .tool:nth-of-type(-n+2)::after, #detailBack::after { left: 5px; transform: translateY(-2px); }
+    #activityBar .tool:nth-of-type(n+6)::after, #detailFire::after { right: 5px; left: auto; transform: translateY(-2px); }
+    #hud { max-width: calc(100vw - 64px); }
+    #overlay h1 { font-size: clamp(24px,7.6vw,36px); }
+    #overlay p, #ovEnter { max-width: 90vw; text-align: center; line-height: 1.7; font-size: 13px; }
+    #panel:not(.collapsed) { top: 94px; }
+    #panelBody { max-height: calc(100dvh - 235px); }
+  }
+  @media (max-height: 480px) {
+    #hud { display: none; }
+    #overlay .fire-icon { font-size: 42px; margin-bottom: 8px; }
+    #overlay h1 { margin-bottom: 6px; }
   }
 
   #langSwitch {
@@ -209,7 +257,8 @@
     color: #f5ead7; font-family: var(--camp-ui-font);
     opacity: 0; pointer-events: none; transition: opacity .9s ease, transform .9s ease;
   }
-  #bdayCard.show { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+  #bdayCard:not(.show) { visibility: hidden; transition: opacity .9s ease, transform .9s ease, visibility 0s .9s; }
+  #bdayCard.show { visibility: visible; opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
   #bdayCard.accepted {
     transform: translate(-50%, -50%) scale(1.025);
     border-color: rgba(246,205,126,.78);
@@ -321,12 +370,6 @@
     25%, 75% { transform: translateX(-3px); }
     50% { transform: translateX(3px); }
   }
-  #bdayGear {
-    position: fixed; right: 14px; bottom: 16px; z-index: 13; width: 40px; height: 40px;
-    border-radius: 50%; border: 1px solid rgba(235,184,92,.42); background: rgba(42,29,15,.84);
-    color: #fff; font-size: 19px; cursor: pointer; backdrop-filter: blur(6px);
-  }
-  #bdayGear:hover { background: rgba(78,50,20,.94); }
   #bdayEditor {
     position: fixed; inset: 0; z-index: 20; display: none;
     align-items: center; justify-content: center; background: rgba(6,4,10,.55);
@@ -366,7 +409,7 @@
 <div id="overlay">
   <div class="fire-icon">🔥</div>
   <h1 id="ovTitle">夜 间 篝 火</h1>
-  <p id="ovEnter">点击任意处进入（开启声音）</p>
+  <button id="ovEnter" type="button">点击任意处进入（开启声音）</button>
   <p id="ovHint">拖动旋转 · 滚轮缩放 —— 远离篝火，声音按 1/r 衰减</p>
   <form id="bdayUnlock" autocomplete="off">
     <label id="bdayUnlockHint" for="bdayUnlockInput">月日 · MMDD</label>
@@ -428,7 +471,7 @@
     <button id="bdayRepeat" type="button">↻ 再读一遍</button>
   </div>
 </div>
-<button id="bdayGear" title="生日惊喜设置" hidden>🎂</button>
+<button class="tool" id="bdayGear" type="button" aria-label="生日惊喜设置" hidden><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-cake"/></svg></button>
 <div id="bdayEditor"><div class="be-card">
   <h3>🎂 生日惊喜 · 设置</h3>
   <label>名字（萤火虫拼字）<input id="beName" type="text" maxlength="16"></label>
@@ -445,21 +488,90 @@
   <div class="be-row"><button id="beApply">保存并预览 🎉</button><button id="beClose">关闭</button></div>
   <p class="be-tip">按 MMDD 设置生日月日，例如 6 月 22 日填写 0622。刷新后输入该日期，才会显示设置入口并触发惊喜。<br>「保存并预览」只存到本机浏览器；要对所有访客永久生效，请直接编辑服务器上的 bday.json（与 index.html 同目录，无需后端）。</p>
 </div></div>
-<a id="ghCorner" class="gh-link" href="https://github.com/leezelyn" target="_blank" rel="noopener" title="GitHub · leezelyn">
-  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 014 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>leezelyn
+<a id="ghCorner" aria-label="GitHub · leezelyn" class="gh-link" href="https://github.com/leezelyn" target="_blank" rel="noopener" title="GitHub · leezelyn">
+  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 014 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
 </a>
-<button id="addLog">🪵 加柴</button>
-<div id="activityStatus" aria-live="polite"></div>
-<div id="activityBar">
-  <button id="roastBtn">🍡 烤棉花糖</button>
-  <button id="kettleBtn">🫖 煮水</button>
-  <button id="torchBtn">🔥 点燃火把</button>
-  <button id="pineconeBtn">🌰 投掷松果</button>
-  <button id="chopBtn">🪓 劈柴</button>
-  <button id="tidyBtn">🧹 收拾物品</button>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="icon-roast" viewBox="0 0 32 32">
+      <g transform="rotate(39 16 16)">
+        <path d="M16 1v3m0 8v2m0 8v9"/>
+        <path d="M10.5 5.2c0-2.8 11-2.8 11 0v6c0 3-11 3-11 0zM11 5.6c1.5 1.8 8.5 1.8 10 0"/>
+        <path d="M10.5 15.6c0-2.7 11-2.7 11 0v5.9c0 3-11 3-11 0zM11 16c1.5 1.8 8.5 1.8 10 0"/>
+        <path class="accent" d="M12.8 10.3l1 .3m-1 9.6 1 .3"/>
+      </g>
+      <path class="accent" d="M7 4v6M4 7h6m14 14v3m-1.5-1.5h3"/>
+    </symbol>
+    <symbol id="icon-kettle" viewBox="0 0 32 32">
+      <path d="M9 16C6-1 30-1 27 16M13.5 12q4-2.2 9 0M18 10V8.5m-1.5 0h3"/>
+      <path d="M12 14c-2 1-3.1 2.4-3.8 4.3L5 13H1.4l5 10.1Q8.5 28 12.6 28h10.7c8.1-.4 7.9-10.4 1.4-14z"/>
+      <path class="accent" d="M11 24q6 1.5 14 .1m-12-5-.4 1.8"/>
+      <path class="accent optional" d="M3.4 10c1.7-2-2.1-2 .4-5"/>
+    </symbol>
+    <symbol id="icon-torch" viewBox="0 0 32 32">
+      <g transform="rotate(23 16 16)">
+        <path d="M11 12.7h10l-1.7 6.4h-6.6zM14 19.4l.8 11h2.4l.8-11M10 12.6h12m-8.8 6.5h5.6"/>
+        <path class="accent" d="m14.4 14.5.5 2.7m2.7-2.7-.5 2.7m-2.6 5.2h3"/>
+        <path class="flame accent" d="M12.8 12.6C8.3 8 16 6 14.7 1c3.2 1.2 4.6 4.6 3.6 7.4 1.3-.6 2-1.5 2.1-2.5 2.2 3.1 1.1 5.1-1.2 6.7"/>
+      </g>
+      <path class="optional accent" d="m13 4-1-2m14 12 2-1"/>
+    </symbol>
+    <symbol id="icon-log" viewBox="0 0 32 32">
+      <path class="accent" stroke-width="2" d="M7.5 3v9M3 7.5h9"/>
+      <g transform="rotate(-29 17 18)">
+        <ellipse cx="8" cy="18" rx="5.3" ry="7.5"/>
+        <path d="M8 10.5h16c7.4 0 7.4 15 0 15H8m5-12h7m2.4 0h1.3m-7.9 8.4h9M25 17h-4l-3 1.8"/>
+        <path class="accent" d="M9.8 15.7c-2.1-4.9-6.5 1.1-3.2 5.6 2.2 2.9 5.4-2.7 2-3.6"/>
+      </g>
+    </symbol>
+    <symbol id="icon-pinecone" viewBox="0 0 32 32">
+      <g transform="rotate(32 16 16)">
+        <path d="M15 26C4 24 4.6 9.5 15.5 2Q17 1 20 5.7C28 16 24.7 25 17 26l1 4"/>
+        <path d="m12 6 4 3.1L20 6m-9 5.8 5-3 5 3M8 11l4 3 4-3 4 3 4-3M7.3 16.2l4.4 3.3 4.3-3.4 4.3 3.4 4.4-3.3M9.8 22.5l2-3m10.4 3-2-3"/>
+        <path class="accent" d="m12 20 4 3.2 4-3.2m-4-6.7v2.4"/>
+      </g>
+    </symbol>
+    <symbol id="icon-axe" viewBox="0 0 32 32">
+      <path d="m15.4 10.3-12 16.5 3.5 2.4L18.4 13M18 6.7l2-3.2 3 1.9-2 3.1"/>
+      <path d="m13.5 4.1 4.7 2.8c4.3 2.5 7.4 1.9 10.5 1.8.2 5.1-2.7 9.8-7.2 11.4-1.1-3.4-2.9-6.5-6.5-8.8l-4.4-2.9z"/>
+      <path class="accent" d="M25.6 9.4c-.3 3.4-2.3 6.1-5.1 7.9M8.4 20.3l3 2"/>
+    </symbol>
+    <symbol id="icon-broom" viewBox="0 0 32 32">
+      <path d="M15 14.5 23.7 3A1.8 1.8 0 0 1 26.6 5L18 16.7M12 14.6l6.2 4.5m-7.4-2 5.4 3.7"/>
+      <path d="M12.1 13.4c-1.6 3.1-4 5.4-10 7.2 3.1 6 9.8 8.7 15.2 8a14 14 0 0 1 2.1-10.1zM7.5 26l4-4m.2 6 2.1-4.6"/>
+      <path class="accent" d="M7 4v6M4 7h6m15.5 12v5M23 21.5h5"/>
+    </symbol>
+    <symbol id="icon-tent" viewBox="0 0 32 32">
+      <path d="m2 26 16-23M30 26 14 3M4 26h24M16 10v16"/>
+      <path class="accent" d="M10 26l6-11 6 11M25 4v5m-2.5-2.5h5"/>
+    </symbol>
+    <symbol id="icon-back" viewBox="0 0 32 32">
+      <path d="M4 16h24M14 6 4 16l10 10"/>
+    </symbol>
+    <symbol id="icon-cake" viewBox="0 0 32 32">
+      <path d="M5 26V15q0-4 4-4h14q4 0 4 4v11M2 26h28M16 11V8M5 17q3 5 6 0 5 5 10 0 3 5 6 0"/>
+      <path class="accent" d="M16 6c-4 0-1-4 0-5 1 1 4 5 0 5z"/>
+    </symbol>
+  </defs>
+</svg>
+<div id="activityBar" role="group" aria-label="营地活动">
+  <button class="tool" id="roastBtn" type="button" aria-label="烤棉花糖"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-roast"/></svg></button>
+  <button class="tool" id="kettleBtn" type="button" aria-label="煮水"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-kettle"/></svg></button>
+  <button class="tool" id="torchBtn" type="button" aria-label="点燃火把"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-torch"/></svg></button>
+  <button class="tool" id="addLog" type="button" aria-label="加柴"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-log"/></svg></button>
+  <button class="tool" id="pineconeBtn" type="button" aria-label="投掷松果"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-pinecone"/></svg></button>
+  <button class="tool" id="chopBtn" type="button" aria-label="劈柴"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-axe"/></svg></button>
+  <button class="tool" id="tidyBtn" type="button" aria-label="收拾物品"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-broom"/></svg></button>
+  <div id="activityStatus" role="status" aria-live="polite"></div>
 </div>
-<div id="panel">
-  <div id="panelHead"><span id="panelTitle">⚙ 参数调节</span><span id="panelArrow">▾</span></div>
+<div id="detailBar" hidden>
+  <button class="tool" id="detailBack" type="button" aria-label="返回营地"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-back"/></svg></button>
+  <span id="detailHint"></span>
+  <label id="detailMoon" hidden><input type="range" min="0" max="180" step="1" id="detailPhase"><output for="detailPhase" id="detailValue"></output></label>
+  <button class="tool" id="detailFire" type="button" aria-label="点燃火把" hidden><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-torch"/></svg></button>
+</div>
+<div id="panel" class="collapsed">
+  <button type="button" id="panelHead" aria-expanded="false" aria-controls="panelBody"><span id="panelTitle">⚙ 参数调节</span><span id="panelArrow" aria-hidden="true">▸</span></button>
   <div id="panelBody"></div>
 </div>
 
@@ -753,6 +865,10 @@ forestEnv.add(ground);
 
 // 星空：大气闪烁（scintillation）——低空星光穿过更厚的大气，闪烁越明显；
 // 每颗星有独立的相位/速度/振幅
+const nightSky = new THREE.Group();
+nightSky.name='NightSky';
+nightSky.userData.noExport=true;
+scene.add(nightSky);
 let starMat;
 {
   const N = 1800;
@@ -808,7 +924,7 @@ let starMat;
     transparent: true,
     depthWrite: false
   });
-  scene.add(new THREE.Points(g, starMat));
+  nightSky.add(new THREE.Points(g,starMat));
 }
 
 // 通用：径向渐变贴图（月晕、炭床余光）
@@ -825,118 +941,124 @@ function radialTexture(size, stops) {
   return t;
 }
 
-// 月亮（参考图：默认视角左上方，带月晕和云）+ 微弱月光
-const moonDir = new THREE.Vector3(-0.86, 0.22, -0.46).normalize();
-let moonLight, moonMat, moonHalo, moonSide, moonTLit;   // 由天气系统在 step 里驱动月相/遮月
-let hemiLight, skyDome;                                  // 夜空天光 / 渐变天穹
-const clouds = [];                                       // 漂移云层（含基准位与速度）
+// 球面月球与天穹使用相同的天空散射，地平线、阴影侧和月晕连续。
+const moonDir = new THREE.Vector3(-.788,.207,-.576).normalize();
+const moonSide = new THREE.Vector3().crossVectors(UP_AXIS, moonDir).normalize();
+const moonNorth = new THREE.Vector3().crossVectors(moonDir, moonSide).normalize();
+const moonTLit = moonNorth.clone().multiplyScalar(.34).addScaledVector(moonSide,-.94).normalize();
+const moonPos = moonDir.clone().multiplyScalar(330);
+const clouds = [];
+const skyUniforms = {
+  uZenith: {value:new THREE.Color(SKY.forest.zenith)}, uHorizon: {value:new THREE.Color(SKY.forest.horizon)},
+  uGlow: {value:new THREE.Color(0x1a2a48)}, uHaloDir: {value:moonDir.clone()}, uMoonDir: {value:moonDir},
+  uGlowK: {value:1}, uHaloK: {value:1}
+};
+const skyColorGLSL = /* glsl */`
+  uniform vec3 uZenith, uHorizon, uMoonDir, uHaloDir, uGlow;
+  uniform float uGlowK, uHaloK;
+  vec3 skyColor(vec3 d) {
+    vec3 sky = mix(uHorizon, uZenith, pow(clamp(d.y,0.,1.),.42));
+    float m = clamp(dot(d,uMoonDir),0.,1.);
+    float angleSq = max(0.,2.-2.*dot(d,uHaloDir));
+    float halo = .30/(1.+225.*angleSq)+.27*exp(-540.*angleSq);
+    return sky+uGlow*((.24*pow(m,6.)+.34*pow(m,40.))*uGlowK+halo*uHaloK);
+  }`;
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(480,48,24),new THREE.ShaderMaterial({
+  uniforms:skyUniforms, side:THREE.BackSide, depthWrite:false, fog:false,
+  vertexShader: /* glsl */`
+    varying vec3 vRay;
+    void main(){
+      vRay = (modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+      gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+  fragmentShader: /* glsl */`
+    ${skyColorGLSL}
+    varying vec3 vRay;
+    void main(){
+      gl_FragColor=vec4(skyColor(normalize(vRay)),1.);
+      #include <colorspace_fragment>
+    }`
+}));
+skyDome.name = 'SkyDome';
+skyDome.renderOrder = -10;
+skyDome.userData.noExport = true;
+const moonMat = new THREE.ShaderMaterial({
+  uniforms:{
+    ...skyUniforms, uNorth:{value:moonNorth}, uSunDir:{value:new THREE.Vector3()}, uDim:{value:1},
+    uMap:{value:null}, uNormalMap:{value:null}, uHasMap:{value:false}, uHasNormal:{value:false}, uFraction:{value:0}
+  },
+  vertexShader: /* glsl */`
+    varying vec3 vRay, vNormalW;
+    varying vec2 vMoonUV;
+    void main() {
+      vMoonUV=uv;
+      vRay=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+      vNormalW=normalize(mat3(modelMatrix)*normal);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+  fragmentShader: /* glsl */`
+    ${skyColorGLSL}
+    varying vec3 vRay, vNormalW;
+    varying vec2 vMoonUV;
+    uniform vec3 uNorth,uSunDir;
+    uniform float uDim, uFraction;
+    uniform sampler2D uMap,uNormalMap;
+    uniform bool uHasMap,uHasNormal;
+    void main() {
+      vec3 n=normalize(vNormalW);
+      vec3 east=normalize(cross(uNorth,n)), north=cross(n,east);
+      vec3 albedo=uHasMap?texture2D(uMap,vMoonUV).rgb:vec3(.47);
+      vec2 slope=uHasNormal?(texture2D(uNormalMap,vMoonUV).rg*255.-127.)/127.:vec2(0.);
+      float relief=mix(1.35,.96,uFraction)*smoothstep(.02,.26,dot(n,-uMoonDir));
+      vec3 terrain=normalize(n+relief*(east*slope.x+north*slope.y));
+      float altitude=dot(n,uSunDir);
+      float mu0=max(0.,dot(terrain,uSunDir)), mu=max(.028,dot(n,-uMoonDir));
+      float aa=min(.05,fwidth(altitude));
+      float sun=smoothstep(-.025-aa,.014+aa,altitude)*smoothstep(0.,.06+aa,mu0);
+      float diffuse=mix(2.*mu0/(mu0+mu),mu0,.33);
+      vec3 regolith=.55*pow(albedo/.55,vec3(1.32));
+      gl_FragColor=vec4(regolith*vec3(1.07,1.045,1.)*(1.06*diffuse*sun)*uDim,1.);
+      #include <tonemapping_fragment>
+      gl_FragColor.rgb+=albedo*vec3(.54,.72,1.)*.021*(1.-uFraction)*uDim+skyColor(normalize(vRay));
+      #include <colorspace_fragment>
+    }`
+});
+const moon = new THREE.Mesh(new THREE.SphereGeometry(11.65,96,64),moonMat);
+moon.name = 'Moon';
+moon.position.copy(moonPos);
+moon.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(moonDir.clone().negate(),moonNorth,moonSide));
+nightSky.add(skyDome,moon);
+let litFraction = 0;
+function setMoonPhase(deg) {
+  const ph = THREE.MathUtils.degToRad(deg);
+  litFraction = .5+.5*Math.cos(ph);
+  moonMat.uniforms.uFraction.value = litFraction;
+  moonMat.uniforms.uSunDir.value.copy(moonDir).multiplyScalar(-Math.cos(ph)).addScaledVector(moonTLit, Math.sin(ph)).normalize();
+  skyUniforms.uHaloDir.value.copy(moonDir).addScaledVector(moonTLit,(1-litFraction)*.025).normalize();
+  document.getElementById('detailPhase').value = String(deg);
+  document.getElementById('detailValue').value = deg + '°';
+}
+setMoonPhase(P.moonPhase);
+function moonReflection() {
+  return (1-.79*cloudNow)*Math.min(1.25,P.moonInt/.12)*Math.sqrt(litFraction);
+}
+const moonLight = new THREE.DirectionalLight(0x91a8d0,.12);
+moonLight.name = 'MoonLight';
+moonLight.position.copy(moonDir).multiplyScalar(50);
+const hemiLight = new THREE.HemisphereLight(0x8ea4d2,0x2a2218,.36);
+hemiLight.name = 'SkyLight';
+scene.add(moonLight,hemiLight);
 {
-  const moonPos = moonDir.clone().multiplyScalar(330);
-  const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), moonDir).normalize();
-
-  // 程序化月面贴图：基底噪声 + 月海暗斑 + 带亮缘的陨石坑
-  const moonTex = (() => {
-    const S = 512;
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = S;
-    const g = cv.getContext('2d');
-    const rng = mulberry32(77);
-    g.fillStyle = '#c9c9c4';
-    g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 9000; i++) {
-      const l = (175 + rng() * 70) | 0;
-      g.fillStyle = `rgba(${l},${l},${l - 4},${0.10 + rng() * 0.12})`;
-      g.fillRect(rng() * S, rng() * S, 1 + rng() * 2.5, 1 + rng() * 2.5);
-    }
-    g.filter = 'blur(16px)';                       // 月海
-    for (let i = 0; i < 7; i++) {
-      g.fillStyle = `rgba(118,120,124,${0.35 + rng() * 0.25})`;
-      g.beginPath();
-      g.ellipse(rng() * S, rng() * S, 36 + rng() * 70, 26 + rng() * 50, rng() * 3, 0, 7);
-      g.fill();
-    }
-    for (let i = 0; i < 70; i++) {                 // 陨石坑：暗底 + 偏移亮缘
-      const x = rng() * S, y = rng() * S, r = 2.5 + rng() * rng() * 15;
-      g.filter = `blur(${Math.max(0.5, r * 0.12)}px)`;
-      g.fillStyle = `rgba(95,95,96,${0.32 + rng() * 0.22})`;
-      g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-      g.strokeStyle = `rgba(235,235,228,${0.30 + rng() * 0.25})`;
-      g.lineWidth = Math.max(1, r * 0.22);
-      g.beginPath(); g.arc(x - r * 0.12, y - r * 0.12, r, -2.7, 0.5); g.stroke();
-    }
-    const t = new THREE.CanvasTexture(cv);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  })();
-
-  // 3D 月球：真实球体几何 + 按太阳方向的朗伯明暗（凸月相、明暗界线、暗面地照）
-  // 用相位角精确构造太阳方向：S = (月→地)·cosα + 切向·sinα
-  // α=138° → 受光面 (1+cosα)/2 ≈ 13%，标准蛾眉月，弯口朝画面左下
-  const PHASE = THREE.MathUtils.degToRad(138);
-  const tLit = new THREE.Vector3()
-    .addScaledVector(side, -0.94)        // 受光缘朝画面右侧
-    .setY(0.34)                          // 略偏上 → 月牙双角指向左下
-    .normalize();
-  tLit.addScaledVector(moonDir, -tLit.dot(moonDir)).normalize();   // 正交化到视线垂面
-  const sunDirW = moonDir.clone().multiplyScalar(-Math.cos(PHASE))
-    .addScaledVector(tLit, Math.sin(PHASE))
-    .normalize();
-  const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(11, 48, 48),
-    new THREE.ShaderMaterial({
-      uniforms: {
-        uMap: { value: moonTex },
-        uSunDir: { value: sunDirW },
-        uDim: { value: 1 },                      // 云层遮月时整体压暗
-        uAir: { value: new THREE.Color() }       // 月亮方向的天空底色（step 中与天穹同步）
-      },
-      vertexShader: /* glsl */`
-        varying vec3 vNormal;
-        varying vec2 vUv;
-        void main() {
-          vNormal = normalize(mat3(modelMatrix) * normal);
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */`
-        varying vec3 vNormal;
-        varying vec2 vUv;
-        uniform sampler2D uMap;
-        uniform vec3 uSunDir;
-        uniform float uDim;
-        uniform vec3 uAir;
-        void main() {
-          float d = clamp(dot(normalize(vNormal), uSunDir), 0.0, 1.0);
-          // 0.018 ≈ 地照："新月抱旧月"的暗面微光。原值 0.06 让暗面比夜空亮 7 倍，
-          // 月牙看起来像一块被照亮的灰色石球；地照应只是隐约可辨
-          float l = 0.018 + 2.1 * d;
-          vec3 col = texture2D(uMap, vUv).rgb * l * uDim;
-          gl_FragColor = vec4(col, 1.0);
-          #include <tonemapping_fragment>
-          // 大气散射光位于观察者与月面之间：叠加月亮方向的天空色，
-          // 暗面至多与周围夜空一样暗，不会在月晕里抠出一个黑洞
-          gl_FragColor.rgb += uAir;
-          #include <colorspace_fragment>
-        }`
-    })
-  );
-  moon.position.copy(moonPos);
-  moon.rotation.y = 1.6;
-  scene.add(moon);
-  moonMat = moon.material; moonSide = side.clone(); moonTLit = tLit.clone();
-
-  // 月晕
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: radialTexture(128, [
-      [0, 'rgba(190,210,255,0.35)'], [0.25, 'rgba(150,175,230,0.14)'], [1, 'rgba(120,150,210,0)']
-    ]),
-    transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending
-  }));
-  halo.position.copy(moonPos);
-  halo.scale.setScalar(78);
-  scene.add(halo);
-  moonHalo = halo;
-
+  const loader = new THREE.TextureLoader();
+  for (const [file, uniform, flag] of [['moon_4k.jpg','uMap','uHasMap'],['moon_normals.png','uNormalMap','uHasNormal']]) {
+    loader.load('assets/textures/moon/'+file, tex => {
+      tex.wrapS=THREE.RepeatWrapping;
+      tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      if (uniform==='uMap') tex.colorSpace=THREE.SRGBColorSpace;
+      moonMat.uniforms[uniform].value=tex;
+      moonMat.uniforms[flag].value=true;
+    },undefined,()=>console.warn('[moon] unavailable',file));
+  }
   // 月旁的云（柔和椭圆叠加的画布贴图）
   const cloudTex = (() => {
     const c = document.createElement('canvas');
@@ -963,72 +1085,14 @@ const clouds = [];                                       // 漂移云层（含�
     }));
     const sideOff = (rng() - 0.5) * 360;                       // 沿天空横向铺开（含画面外，供漂移轮回）
     const base = moonPos.clone().add(new THREE.Vector3(0, (rng() - 0.55) * 60, 0));
-    cl.position.copy(base).addScaledVector(side, sideOff);
+    base.multiplyScalar(.78);
+    cl.position.copy(base).addScaledVector(moonSide, sideOff);
     cl.scale.set(120 + rng() * 90, 34 + rng() * 22, 1);
-    scene.add(cl);
+    nightSky.add(cl);
     // 缓慢横向漂移：风越大云走得越快；off 在 ±240 间轮回
     clouds.push({ sprite: cl, base, off: sideOff, baseOp, speed: 2 + rng() * 5 });
   }
 
-  moonLight = new THREE.DirectionalLight(0x91a8d0, 0.12);   // 月牙的环境月光更弱
-  moonLight.name = 'MoonLight';
-  moonLight.position.copy(moonDir).multiplyScalar(50);
-  scene.add(moonLight);
-
-  // 夜空天光（半球光）：原值 0x202c44 × 0.22 换算到线性空间后照度只有 ~0.005，
-  // 等于没有——火光照不到的地面、树、山全部死黑（"黑面"）。改为物理量级合理的
-  // 冷蓝天光，强度随月光滑块与云量在 step() 中联动
-  hemiLight = new THREE.HemisphereLight(0x8ea4d2, 0x2a2218, 0.36);
-  hemiLight.name = 'SkyLight';
-  scene.add(hemiLight);
-
-  // 天空穹顶：天顶深、地平线略亮的渐变 + 月亮方位的微弱辉光。
-  // 地平线色 = 雾色：远处地面/远山被雾融进地平线，不再与纯色背景之间出现硬边；
-  // 深色山体剪影也因此能从稍亮的地平线上读出来
-  skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(460, 32, 16),
-    new THREE.ShaderMaterial({
-      uniforms: {
-        uZenith: { value: new THREE.Color(SKY.forest.zenith) },
-        uHorizon: { value: new THREE.Color(SKY.forest.horizon) },
-        uGlow: { value: new THREE.Color(0x1a2a48) },
-        uMoonDir: { value: moonDir },
-        uGlowK: { value: 1 }
-      },
-      vertexShader: /* glsl */`
-        varying vec3 vDir;
-        void main() {
-          vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */`
-        varying vec3 vDir;
-        uniform vec3 uZenith, uHorizon, uGlow, uMoonDir;
-        uniform float uGlowK;
-        void main() {
-          vec3 d = normalize(vDir);
-          float h = clamp(d.y, 0.0, 1.0);
-          vec3 col = mix(uHorizon, uZenith, pow(h, 0.42));
-          float m = max(dot(d, uMoonDir), 0.0);
-          col += uGlow * (0.35 * pow(m, 6.0) + 0.5 * pow(m, 40.0)) * uGlowK;
-          gl_FragColor = vec4(col, 1.0);
-          #include <colorspace_fragment>
-        }`,
-      side: THREE.BackSide, depthWrite: false, fog: false
-    })
-  );
-  skyDome.name = 'SkyDome';
-  skyDome.userData.noExport = true;
-  skyDome.renderOrder = -10;
-  scene.add(skyDome);
-}
-
-// 设置月相：由相位角重算太阳方向 S = (月→地)·(-cosα) + 切向·sinα
-function setMoonPhase(deg) {
-  if (!moonMat) return;
-  const ph = THREE.MathUtils.degToRad(deg);
-  moonMat.uniforms.uSunDir.value.copy(moonDir).multiplyScalar(-Math.cos(ph))
-    .addScaledVector(moonTLit, Math.sin(ph)).normalize();
 }
 
 /* ============================================================
@@ -1228,7 +1292,7 @@ const lakeGlints = [];
   const lakeGroup = new THREE.Group();
   lakeGroup.name = 'Lake';
   lakeGroup.position.set(-24, 0.02, -38);
-  lakeGroup.rotation.y = 1.08;            // 倒影光带朝向月亮方位
+  lakeGroup.rotation.y = Math.atan2(-moonDir.x,-moonDir.z);            // 倒影光带朝向月亮方位
   const lake = new THREE.Mesh(
     new THREE.CircleGeometry(17, 48),
     new THREE.MeshBasicMaterial({ name: 'LakeSurface', map: tex, transparent: true, depthWrite: false })
@@ -1264,7 +1328,7 @@ const lakeGlints = [];
   forestEnv.add(lakeGroup);
 }
 function updateLake(t) {
-  const dim = 1 - 0.6 * cloudNow;                       // 云遮月 → 倒影碎光同步变暗
+  const dim = moonReflection();                       // 云遮月 → 倒影碎光同步变暗
   for (const g of lakeGlints) {
     const s = Math.max(0, Math.sin(t * g.sp + g.ph));
     g.mesh.material.opacity = g.baseOp * s * s * dim;
@@ -2144,7 +2208,7 @@ function makePalm(x, z, s) {
 // 海面动画：碎光明灭漂移、泡沫冲滩退回、涌浪亮带推进（云厚时同步变暗）
 function updateOcean(t) {
   if (!beachEnv.visible) return;
-  const dim = 1 - 0.6 * cloudNow;
+  const dim = moonReflection();
   for (const g of oceanGlints) {
     const s = Math.max(0, Math.sin(t * g.sp + g.ph));
     g.mesh.material.opacity = g.baseOp * s * s * dim;
@@ -3016,11 +3080,12 @@ async function assetOrFallback(key, fallback) {
     console.warn('[assets] tent.glb unavailable, falling back to the procedural tent:', e.message || e);
     tent = makeTent();
   }
-  placeProp(tent, 2.30, 3.1, true, 'tent');        // 帐篷：左后方
+  placeProp(tent, 2.74, 3.18, false, 'tent');
+  tent.rotation.y = 1.435;        // 帐篷：左后方
   tent.updateMatrixWorld(true);
   if (lightAnchor) {
     // 灯光不放进 GLB：由代码在锚点处创建，常驻场景根部（光源数量恒定）
-    tentGlow = new THREE.PointLight(0xffb26a, 0.9, 2.6, 2);
+    tentGlow = new THREE.PointLight(0xffb26a, 1.30, 2.6, 2);
     tentGlow.name = 'TentGlow';
     lightAnchor.getWorldPosition(tentGlow.position);
     scene.add(tentGlow);
@@ -3031,6 +3096,7 @@ async function assetOrFallback(key, fallback) {
   // Stage 2：折叠椅 / 登山包（Blender GLB，失败回退 makeChair / makeBackpack）
   placeProp(await assetOrFallback('chair', makeChair), 0.15, 1.95, true, 'chair');            // 折叠椅：右侧，面向火
   placeProp(await assetOrFallback('backpack', makeBackpack), 0.62, 2.15, true, 'backpack');   // 背包：椅旁
+  PROP_GROUPS.backpack.rotation.y = .045;
   // Stage 3：提灯（Blender GLB，按实物尺寸建模）。点光与前 3 只飞蛾对齐契约锚点 LightAnchor，
   // 火苗材质 LanternGlow 交给闪烁 / 生日换色；GLB 不可用时回退 makeLantern()（程序模型需缩放 0.58）
   let lant;
@@ -3580,7 +3646,8 @@ fireGroup.add(fireFill);
     g.userData.axe = ax.root;                 // 劈柴互动要抡它
     return g;
   }
-  placeProp(await assetOrFallback('woodpile', makeWoodPile), 2.95, 2.7, true, 'woodpile');   // 柴垛：帐篷旁的后侧
+  placeProp(await assetOrFallback('woodpile', makeWoodPile), 2.21, 2.66, true, 'woodpile');
+  PROP_GROUPS.woodpile.rotation.y=.69;   // 柴垛：帐篷旁的后侧
   try {
     chopRig = await makeChopRigAsset();
   } catch (e) {
@@ -3643,9 +3710,9 @@ function makeParticleSystem(count, softness, blending) {
   return { g, pos, col, sz, al, mat, points };
 }
 
-function updateScales() {
+function updateScales(view = camera) {
   // 把粒子的"世界尺寸"换算到屏幕像素：size * (h / 2tan(fov/2)) / z
-  const s = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  const s = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(view.fov) / 2));
   for (const ps of [flameSys, sparkSys, smokeSys, rainSys, fireflySys, torchFlameSys]) ps.mat.uniforms.uScale.value = s;
 }
 
@@ -4058,8 +4125,8 @@ function updateTorchFlame(dt, t, ign, ex, ey, ez) {
       p.cx = ex; p.cz = ez;                                          // 收束目标 = 火把轴心
       if (Math.random() < (shell ? 0.55 : 0.3)) {
         // 侧壁着火：火舌从缠布上半段的表面升起（整个上半头都在燃烧）
-        const r = 0.112 + Math.random() * 0.02;
-        p.x = ex + Math.cos(a) * r; p.y = ey - 0.19 + Math.random() * 0.17; p.z = ez + Math.sin(a) * r;
+        const r = .079 + Math.random() * .012;
+        p.x = ex + Math.cos(a) * r; p.y = ey - .141 + Math.random() * .119; p.z = ez + Math.sin(a) * r;
       } else {
         // 顶口火焰：焰根扎进缠布口内
         const r = (shell ? 0.085 : 0.06) * Math.sqrt(Math.random());
@@ -4133,13 +4200,15 @@ function tossLog() {
     }
   }
   // 从镜头一侧抛入，抛物线命中火心附近
-  const dl = Math.hypot(camera.position.x, camera.position.z) || 1;
-  const sx = (camera.position.x / dl) * 2.6 + (Math.random() - 0.5) * 0.8;
-  const sz = (camera.position.z / dl) * 2.6 + (Math.random() - 0.5) * 0.8;
-  const sy = 1.05;
-  const tx = (Math.random() - 0.5) * 0.4, tz = (Math.random() - 0.5) * 0.4;
-  const ty = 0.30 + Math.random() * 0.12;
-  const T = 0.6 + Math.random() * 0.15;     // 飞行时间，反解初速度
+  const under = kettleRig.visible;
+  const az = under ? tripodOpening()-.24 : Math.atan2(camera.position.z,camera.position.x);
+  const drift = under ? .10 : .8;
+  const sx = Math.cos(az)*2.6 + (Math.random()-.5)*drift;
+  const sz = Math.sin(az)*2.6 + (Math.random()-.5)*drift;
+  const sy = under ? .82 : 1.05;
+  const tx = (Math.random()-.5)*(under ? .12 : .4), tz = (Math.random()-.5)*(under ? .12 : .4);
+  const ty = under ? .31 : .30+Math.random()*.12;
+  const T = under ? .44+Math.random()*.03 : .6+Math.random()*.15;     // 飞行时间，反解初速度
   let mesh;
   if (tossLogKit) {
     // GLB 木柴：包一层组，使翻滚 / 落地姿态绕木柴中点（模型原点在一端）
@@ -4158,11 +4227,12 @@ function tossLog() {
     mesh.castShadow = true;
   }
   mesh.position.set(sx, sy, sz);
+  if (under) mesh.rotation.set(0,-az,Math.PI/2,'YXZ');
   scene.add(mesh);
   addedLogs.push({
     mesh, state: 'fly', restY: ty,
     vel: new THREE.Vector3((tx - sx) / T, (ty - sy) / T + 4.9 * T, (tz - sz) / T),
-    spin: new THREE.Vector3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 9)
+    spin: under ? new THREE.Vector3(.32,.11,-.25) : new THREE.Vector3((Math.random()-.5)*9,(Math.random()-.5)*5,(Math.random()-.5)*9)
   });
 }
 
@@ -4227,6 +4297,12 @@ let activityUiTimer = 0;
 function showActivityMessage(key, seconds = 2.8) {
   activityMessageKey = key;
   activityMessageUntil = performance.now() + seconds * 1000;
+}
+
+function tripodOpening() {
+  const eye = Math.atan2(camera.position.z,camera.position.x);
+  const gap = Math.PI*2/3;
+  return Math.round((eye-.735)/gap)*gap+.735;
 }
 
 function cameraSidePosition(radius, height) {
@@ -4305,12 +4381,13 @@ function startRoasting() {
   marshmallowAction.state = 'approach';
   marshmallowAction.time = 0;
   marshmallowAction.progress = 0;
-  const view = camera.position.clone().sub(FIRE_POS).setY(0).normalize();
-  const side = new THREE.Vector3(-view.z, 0, view.x);
-  marshmallowAction.startHand.copy(view).multiplyScalar(2.65).addScaledVector(side, 1.0).setY(1.35);
-  marshmallowAction.roastHand.copy(view).multiplyScalar(1.65).addScaledVector(side, 0.82).setY(1.0);
-  marshmallowAction.startTip.copy(view).multiplyScalar(1.0).addScaledVector(side, 0.58).setY(0.96);
-  marshmallowAction.roastTip.copy(side).multiplyScalar(0.28).addScaledVector(view, 0.08).setY(0.78);
+  // The skewer shares a bay with the kettle. Keep a clear route for the bail and chain.
+  const az=tripodOpening()+.49;
+  const side=new THREE.Vector3(Math.cos(az),0,Math.sin(az));
+  marshmallowAction.startHand.copy(side).multiplyScalar(2.72).setY(1.25);
+  marshmallowAction.roastHand.copy(side).multiplyScalar(1.84).setY(1.04);
+  marshmallowAction.startTip.copy(side).multiplyScalar(1.15).setY(.97);
+  marshmallowAction.roastTip.copy(side).multiplyScalar(.415).setY(.716);
   marshmallowMat.color.set(0xfff2d8);
   marshmallowMat.emissiveIntensity = 0;
   skewer.visible = true;
@@ -4330,8 +4407,8 @@ function updateMarshmallow(dt, t) {
   } else if (a.state === 'roast') {
     hand.copy(a.roastHand);
     tip.copy(a.roastTip);
-    tip.x += Math.sin(t * 1.8) * 0.08;
-    tip.z += Math.cos(t * 1.4) * 0.06;
+    tip.x += Math.sin(t * 1.8) * .039;
+    tip.z += Math.cos(t * 1.4) * .035;
     // 火弱或下雨时需要更久；旺火下约 7 秒烤好
     const heat = (0.25 + 1.05 * fireHealth) * (1 - 0.35 * rainNow);
     a.progress = Math.min(1, a.progress + dt * heat / 7);
@@ -4358,11 +4435,12 @@ function updateMarshmallow(dt, t) {
 
 // 2) 水壶 + 支架。Stage 4 起为 Blender 资产（tools/blender/build_kettle.py → kettle.glb，两个根节点）：
 //    kettle 组是动画目标（原点 = 壶底中心），GLB 模型与蒸汽粒子都挂在它下面；
-//    蒸汽发射点取契约锚点 SteamAnchor，壶底落点取支架的 RestAnchor；GLB 不可用时回退下面的程序化模型
+//    蒸汽跟随 SteamAnchor，提梁的 BailAnchor 挂在支架的 HookAnchor；GLB 不可用时回退下面的程序化模型
 const kettle = new THREE.Group();
 kettle.name = 'Kettle';
 let kettleMat;                                          // 受热自发光材质（逐实例一份）
-const steamOrigin = new THREE.Vector3(0.38, 0.31, 0);   // 蒸汽发射点（kettle 局部）
+const bailOrigin = new THREE.Vector3(0,.464,0);
+const steamOrigin = new THREE.Vector3(.27,.224,0);   // 蒸汽发射点（kettle 局部）
 // 程序化回退：移植自 KettleCampfireSculptor 的旧铁壶——车削壶身/壶肩/圈足/领口/壶盖，
 // 弧管壶嘴、提梁与炭黑握把、壶底烟熏带；铸铁 PBR 材质（albedo/roughness/normal/AO）
 function makeProceduralKettle() {
@@ -4374,7 +4452,7 @@ function makeProceduralKettle() {
     metalness: 0.72, roughness: 0.72,
     emissive: 0x4a1804, emissiveIntensity: 0
   });
-  const S = 0.14;                                       // 原模型 → 营地尺度
+  const S = .10;                                       // 原模型 → 营地尺度
   const gripMat = new THREE.MeshStandardMaterial({ color: 0x141008, roughness: 0.95 });
   const sootMat = new THREE.MeshStandardMaterial({
     color: 0x090706, roughness: 0.98, transparent: true, opacity: 0.58, depthWrite: false
@@ -4417,13 +4495,12 @@ function makeProceduralKettle() {
   spoutMouth.position.set(-2.7, 1.63, 0); spoutMouth.rotation.z = -0.86; inner.add(spoutMouth);
   // 提梁：弧管拱过壶顶 + 横握把 + 两侧铰耳 + 侧支架
   const bail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-1.78, 1.55, 0), new THREE.Vector3(-2.18, 3.3, 0),
-    new THREE.Vector3(-1.25, 4.15, 0), new THREE.Vector3(1.25, 4.15, 0),
-    new THREE.Vector3(2.18, 3.3, 0), new THREE.Vector3(1.78, 1.55, 0)
-  ]), 54, 0.09, 10), kettleMat);
-  bail.castShadow = true; inner.add(bail);
-  const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 1.1, 5, 12), gripMat);
-  grip.position.set(0, 4.15, 0); grip.rotation.z = Math.PI / 2; inner.add(grip);
+    new THREE.Vector3(-1.78,1.55,0),new THREE.Vector3(-1.91,2.67,0),
+    new THREE.Vector3(-1.21,3.63,0),new THREE.Vector3(0,4.04,0),
+    new THREE.Vector3(1.21,3.63,0),new THREE.Vector3(1.91,2.67,0),new THREE.Vector3(1.78,1.55,0)
+  ]),54,.074,10),kettleMat);
+  bail.castShadow=true;
+  inner.add(bail);
   for (const sx of [-1, 1]) {
     const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.18, 20), kettleMat);
     hinge.position.set(sx * 1.81, 1.55, 0); hinge.rotation.z = Math.PI / 2; inner.add(hinge);
@@ -4446,78 +4523,119 @@ try {
   kettleMat = m.materials.body;
   kettle.updateMatrixWorld(true);                       // kettle 仍在原点：锚点世界坐标 = kettle 局部
   steamOrigin.setFromMatrixPosition(m.anchors.steam.matrixWorld);
+  bailOrigin.setFromMatrixPosition(m.anchors.bail.matrixWorld);
 } catch (e) {
   console.warn('[assets] kettle.glb unavailable, falling back to the procedural kettle:', e.message || e);
   kettleMat = makeProceduralKettle();
 }
-const steamPuffs = [];
-for (let i = 0; i < 7; i++) {
-  const puff = new THREE.Mesh(
-    new THREE.SphereGeometry(0.065, 16, 12),   // 8×6 段在近景下能看出棱面
-    new THREE.MeshBasicMaterial({ color: 0xd9e1e7, transparent: true, opacity: 0, depthWrite: false })
-  );
+const steamTexture=radialTexture(96,[
+  [0,'rgba(255,255,255,.9)'], [.25,'rgba(255,255,255,.62)'],
+  [.54,'rgba(255,255,255,.26)'], [.8,'rgba(255,255,255,.045)'], [1,'rgba(255,255,255,0)']
+]);
+const steamPuffs=Array.from({length:14},()=>{
+  const puff=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:steamTexture,color:0xd9e1e7,opacity:0,transparent:true,depthWrite:false
+  }));
+  puff.visible=false;
   kettle.add(puff);
-  steamPuffs.push(puff);
-}
+  return puff;
+});
 kettle.visible = false;
 scene.add(kettle);
-const KETTLE_REST = new THREE.Vector3(0.04, 0.59, 0.02);   // 壶底平面搭在支架顶圈上（圈顶 ≈ 0.588）
+// 提梁坐标系与钩下支点对齐。链条、壶和壶嘴蒸汽围绕同一轴摆动。
 const kettleRig = new THREE.Group();
 kettleRig.name = 'KettleStand';
-const standCx = 0.04, standCz = 0.02;
+let suspension, hook;
 try {
-  // 锻铁支架（GLB）：四腿位于 22.5° + k·90°，避开 k·45° 的 8 根 teepee 木柴
   const st = await createKettleStandInstance(assets);
-  st.root.position.set(standCx, 0, standCz);
   kettleRig.add(st.root);
-  kettleRig.updateMatrixWorld(true);
-  st.anchors.rest.getWorldPosition(KETTLE_REST);
+  suspension = st.parts.suspension;
+  hook = st.anchors.hook;
 } catch (e) {
-  console.warn('[assets] kettle stand unavailable, falling back to the procedural stand:', e.message || e);
-  const standMat = new THREE.MeshStandardMaterial({ color: 0x17191d, metalness: 0.5, roughness: 0.55 });
-  const ringY = 0.575, ringR = 0.19;
-  // 顶圈：托住壶底
-  const topRing = new THREE.Mesh(new THREE.TorusGeometry(ringR, 0.013, 8, 30), standMat);
-  topRing.rotation.x = Math.PI / 2; topRing.position.set(standCx, ringY, standCz);
-  topRing.castShadow = true;
-  kettleRig.add(topRing);
-  // 4 条外撇细腿：顶圈 → 地面（落在石圈内侧）
-  for (const ang of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
-    const top = new THREE.Vector3(standCx + Math.cos(ang) * ringR, ringY, standCz + Math.sin(ang) * ringR);
-    const foot = new THREE.Vector3(standCx + Math.cos(ang) * 0.8, 0.02, standCz + Math.sin(ang) * 0.8);
-    kettleRig.add(makeBeamBetween(top, foot, 0.015, standMat, 6));
+  console.warn('[assets] using procedural hanging stand:',e.message || e);
+  const iron = new THREE.MeshStandardMaterial({color:0x454344,metalness:.49,roughness:.51});
+  const brass = new THREE.MeshStandardMaterial({color:0xc88b46,metalness:.5,roughness:.37});
+  const apex = new THREE.Vector3(0,1.91,0);
+  for (const degrees of [100,222,342]) {
+    const angle = THREE.MathUtils.degToRad(degrees);
+    const foot = new THREE.Vector3(1.52*Math.cos(angle),0,1.52*Math.sin(angle));
+    kettleRig.add(makeBeamBetween(apex,foot,.018,iron,10));
   }
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(.055,.068,.134,12),brass);
+  collar.position.y=1.843;
+  kettleRig.add(collar);
+  suspension = new THREE.Group();
+  suspension.name = 'Suspension';
+  suspension.position.y = 1.776;
+  kettleRig.add(suspension);
+  for (let i=0; i<5; i++) {
+    const link = new THREE.Mesh(new THREE.TorusGeometry(.022,.005,5,14),iron);
+    link.scale.y=1.76;
+    link.position.y=-.044-i*.065;
+    link.rotation.y=(i%2)*Math.PI/2;
+    suspension.add(link);
+  }
+  const hookCurve = [[-.368,.024],[-.329,0],[-.355,-.02],[-.443,.036],[-.491,0],[-.441,-.036]];
+  suspension.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(
+    hookCurve.map(([y,z])=>new THREE.Vector3(0,y,z))),28,.0075,7),brass));
+  hook = new THREE.Group();
+  hook.name='HookAnchor';
+  hook.position.y=-.476;
+  suspension.add(hook);
+  applyPropShadows(kettleRig);
 }
 kettleRig.visible = false;
 scene.add(kettleRig);
 const kettleAction = {
-  state: 'idle', time: 0, progress: 0,
-  start: new THREE.Vector3(), rest: KETTLE_REST
+  state:'idle', time:0, progress:0, swing:0, start:new THREE.Vector3(), rest:new THREE.Vector3()
 };
 
 function startKettle() {
-  if (campTidied) return;
-  if (kettleAction.state !== 'idle') return;
-  kettleAction.state = 'placing';
-  kettleAction.time = 0;
-  kettleAction.progress = 0;
-  kettleAction.start.copy(cameraSidePosition(2.2, 0.55));
-  kettle.position.copy(kettleAction.start);
-  kettle.visible = true;
-  kettleRig.visible = true;
+  const a=kettleAction;
+  if (campTidied || a.state!=='idle') return;
+  a.state='placing';
+  a.time=a.progress=a.swing=0;
+  suspension.rotation.set(0,0,0);
+  hook.getWorldPosition(a.rest).sub(bailOrigin);
+  // 从镜头最近的两条架腿之间穿入，避免横穿支架。
+  const az = tripodOpening();
+  a.start.set(1.76*Math.cos(az),.56,1.76*Math.sin(az));
+  scene.add(kettle);
+  kettle.position.copy(a.start);
+  kettle.rotation.set(0,0,0);
+  kettle.visible=kettleRig.visible=true;
+}
+
+function moveKettle(k) {
+  kettle.position.lerpVectors(kettleAction.start,kettleAction.rest,k);
+  kettle.position.y+=.132*Math.sin(Math.PI*k);
+  // 抬起提梁越过钩尖，再落入槽底。
+  const lift=THREE.MathUtils.smoothstep(k,.84,.96)*(1-THREE.MathUtils.smoothstep(k,.96,1));
+  kettle.position.y+=.061*lift;
+}
+function lowerKettle() {
+  scene.attach(kettle);
+  kettle.rotation.set(0,0,0);
+  suspension.rotation.set(0,0,0);
 }
 
 function updateSteam(t, strength) {
-  for (let i = 0; i < steamPuffs.length; i++) {
-    const puff = steamPuffs[i];
-    const phase = (t * (0.34 + i * 0.015) + i / steamPuffs.length) % 1;
+  for (let i=0;i<steamPuffs.length;i++) {
+    const puff=steamPuffs[i];
+    puff.visible=strength>.001;
+    if (!puff.visible) continue;
+    // 壶嘴处沿出水方向喷出，水汽上升后随风扩散。
+    const f=(t*.47+i/steamPuffs.length)%1;
+    const curl=t*2.1-8*f;
     puff.position.set(
-      steamOrigin.x + Math.sin(t * 1.5 + i * 2.1) * 0.06 * phase,   // 壶嘴口（SteamAnchor）
-      steamOrigin.y + phase * 0.82,
-      steamOrigin.z + Math.cos(t * 1.2 + i) * 0.05 * phase
+      steamOrigin.x+.079*(1-Math.exp(-7*f))+.33*windVX*f*f+.065*f*Math.sin(curl),
+      steamOrigin.y+.73*f+.035*f*Math.cos(curl),
+      steamOrigin.z+.35*windVZ*f*f+.045*f*Math.sin(curl*1.32)
     );
-    puff.scale.setScalar(0.55 + phase * 1.8);
-    puff.material.opacity = Math.sin(Math.PI * phase) * 0.24 * strength;
+    const spread=.055+.30*f;
+    puff.scale.set(spread,spread*1.54,1);
+    puff.material.rotation=.27*Math.sin(curl+.4)-.21;
+    puff.material.opacity=.37*strength*THREE.MathUtils.smoothstep(f,0,.14)*(1-f)**1.38;
   }
 }
 
@@ -4527,10 +4645,17 @@ function updateKettle(dt, t) {
   a.time += dt;
   if (a.state === 'placing') {
     const k = THREE.MathUtils.smoothstep(Math.min(1, a.time / 0.75), 0, 1);
-    kettle.position.lerpVectors(a.start, a.rest, k);
-    kettle.position.y += Math.sin(Math.PI * k) * 0.28;
-    if (k >= 1) { a.state = 'heating'; a.time = 0; }
+    moveKettle(k);
+    if (k >= 1) {
+      hook.add(kettle);
+      kettle.position.copy(bailOrigin).negate();
+      a.state='heating'; a.time=0;
+    }
   } else if (a.state === 'heating') {
+    a.swing += dt;
+    const envelope=.073*Math.exp(-1.1*a.swing);
+    suspension.rotation.z=envelope*Math.sin(3.54*a.swing);
+    suspension.rotation.x=.43*envelope*Math.sin(3.54*a.swing+.36);
     const heat = (0.22 + 1.1 * fireHealth) * (1 - 0.45 * rainNow);
     a.progress = Math.min(1, a.progress + dt * heat / 9);
     kettleMat.emissiveIntensity = a.progress * 0.18 * fireHealth;
@@ -4542,11 +4667,10 @@ function updateKettle(dt, t) {
     }
   } else if (a.state === 'ready') {
     updateSteam(t, 1);
-    if (a.time >= 4) { a.state = 'removing'; a.time = 0; }
+    if (a.time >= 4) { lowerKettle(); a.state = 'removing'; a.time = 0; }
   } else {
     const k = THREE.MathUtils.smoothstep(Math.min(1, a.time / 0.8), 0, 1);
-    kettle.position.lerpVectors(a.rest, a.start, k);
-    kettle.position.y += Math.sin(Math.PI * k) * 0.25;
+    moveKettle(1-k);
     updateSteam(t, 1 - k);
     if (k >= 1) {
       a.state = 'idle';
@@ -4822,10 +4946,10 @@ scene.add(torch, torchLight);
 const _torchHead = new THREE.Vector3();   // 火把头世界坐标（粒子发射点）
 const torchAction = {
   state: 'unlit', time: 0, ign: 0,
-  stand: new THREE.Vector3(1.58, 0.02, -0.82),
+  stand: new THREE.Vector3(1.58,-.024,-.82),
   // 引燃位：基座抬到火焰高度、靠火堆近侧边缘，配合倾角让燃烧端从近侧探入火焰核心
-  ignite: new THREE.Vector3(0.96, 0.36, -0.22),
-  tilt: 1.16
+  ignite: new THREE.Vector3(1.12,.33,-.72),
+  yaw: .50, tilt: 1.35
 };
 torch.position.copy(torchAction.stand);
 
@@ -4854,8 +4978,8 @@ function updateTorch(dt, t) {
     a.time += dt;
     const k = THREE.MathUtils.smoothstep(Math.min(1, a.time / 1.1), 0, 1);
     torch.position.lerpVectors(a.stand, a.ignite, k);
-    torch.rotation.z = a.tilt * k;
-    a.ign = 0;
+    torch.rotation.set(0,a.yaw*k,a.tilt*k);
+    a.ign = .16*THREE.MathUtils.smoothstep(k,.83,1);
     // 燃烧端探入火焰后期开始引燃：火焰在火把仍探在火中时就微微燃起
     if (k >= 1) {
       a.state = 'returning';
@@ -4865,8 +4989,8 @@ function updateTorch(dt, t) {
     a.time += dt;
     const k = THREE.MathUtils.smoothstep(Math.min(1, a.time / 0.9), 0, 1);
     torch.position.lerpVectors(a.ignite, a.stand, k);
-    torch.rotation.z = a.tilt * (1 - k);
-    a.ign = k;                                  // 引燃进度：火焰随抽离火堆而逐渐燃旺
+    torch.rotation.set(0,a.yaw*(1-k),a.tilt*(1-k));
+    a.ign = .16+.84*k;                       // 引燃进度：火焰随抽离火堆而逐渐燃旺
     if (k >= 1) {
       a.state = 'lit';
       a.ign = 1;
@@ -4946,8 +5070,12 @@ function throwPinecone() {
     group.add(core);
   }
   const start = cameraSidePosition(2.5, 1.15);
+  if (kettleRig.visible) {
+    const az = tripodOpening()-.29;
+    start.set(2.5*Math.cos(az),.94,2.5*Math.sin(az));
+  }
   const target = new THREE.Vector3((Math.random() - 0.5) * 0.35, 0.2, (Math.random() - 0.5) * 0.35);
-  const T = 0.58 + Math.random() * 0.14;
+  const T = kettleRig.visible ? .49 : .58 + Math.random() * .14;
   group.position.copy(start);
   scene.add(group);
   pinecones.push({
@@ -5172,6 +5300,10 @@ function updateChop(dt, t) {
   }
 }
 
+let pineconeCooling = false;
+function labelTool(button, label) {
+  if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+}
 function refreshActionButtons() {
   const roastActive = marshmallowAction.state !== 'idle';
   const kettleActive = kettleAction.state !== 'idle';
@@ -5179,7 +5311,8 @@ function refreshActionButtons() {
   actionButtons.roast.disabled = campTidied || roastActive;
   actionButtons.kettle.disabled = campTidied || kettleActive;
   actionButtons.torch.disabled = campTidied || torchBusy;
-  actionButtons.pinecone.disabled = campTidied;
+  actionButtons.pinecone.disabled = campTidied || pineconeCooling;
+  for (const look of document.querySelectorAll('[data-look]')) look.disabled = campTidied && look.dataset.look !== 'moon';
   actionButtons.chop.disabled = campTidied || chopAction.state !== 'idle';
   actionButtons.tidy.disabled = false;
   actionButtons.roast.classList.toggle('active', roastActive);
@@ -5187,14 +5320,22 @@ function refreshActionButtons() {
   actionButtons.torch.classList.toggle('active', torchAction.state === 'lit' || torchBusy);
   actionButtons.chop.classList.toggle('active', chopAction.state !== 'idle');
   actionButtons.tidy.classList.toggle('active', campTidied);
-  actionButtons.roast.textContent = roastActive
-    ? tr('roastProgress')(Math.round(marshmallowAction.progress * 100)) : tr('roast');
-  actionButtons.kettle.textContent = kettleActive
-    ? tr('kettleProgress')(Math.round(kettleAction.progress * 100)) : tr('kettle');
-  actionButtons.torch.textContent = torchAction.state === 'lit' ? tr('extinguishTorch') : tr('lightTorch');
-  actionButtons.pinecone.textContent = tr('throwPinecone');
-  actionButtons.chop.textContent = tr('chop');
-  actionButtons.tidy.textContent = tr(campTidied ? 'placeItems' : 'tidyItems');
+  labelTool(actionButtons.roast, roastActive
+    ? tr('roastProgress')(Math.round(marshmallowAction.progress * 100)) : tr('roast'));
+  labelTool(actionButtons.kettle, kettleActive
+    ? tr('kettleProgress')(Math.round(kettleAction.progress * 100)) : tr('kettle'));
+  const torchTitle = tr(torchAction.state === 'lit' ? 'extinguishTorch' : 'lightTorch');
+  labelTool(actionButtons.torch, torchTitle);
+  const detailFire = document.getElementById('detailFire');
+  labelTool(detailFire, torchTitle);
+  detailFire.disabled = actionButtons.torch.disabled;
+  detailFire.classList.toggle('active', torchAction.state === 'lit' || torchBusy);
+  labelTool(actionButtons.pinecone, tr('throwPinecone'));
+  labelTool(actionButtons.chop, tr('chop'));
+  labelTool(actionButtons.tidy, tr(campTidied ? 'placeItems' : 'tidyItems'));
+  const symbol = actionButtons.tidy.querySelector('use');
+  const href = campTidied ? '#icon-tent' : '#icon-broom';
+  if (symbol.getAttribute('href') !== href) symbol.setAttribute('href', href);
 }
 
 function tidyCampItems() {
@@ -5213,6 +5354,7 @@ function tidyCampItems() {
   marshmallowAction.time = 0;
   skewer.visible = false;
 
+  if (kettle.parent===hook) lowerKettle();
   kettleAction.state = 'idle';
   kettleAction.time = 0;
   kettle.visible = false;
@@ -5251,7 +5393,7 @@ function placeCampItems() {
   campTidied = false;
 
   for (const prop of campProps) prop.visible = true;
-  if (tentGlow) tentGlow.intensity = 0.9;
+  if (tentGlow) tentGlow.intensity = 1.30;
   if (lanternGlowMat) lanternGlowMat.emissiveIntensity = 2.4;
   torch.visible = true;
   torch.position.copy(torchAction.stand);
@@ -5282,13 +5424,9 @@ function updateActivityUi(dt) {
   if (chopAction.state !== 'idle') {
     active.push(tr('chopping'));
   }
-  if (active.length) {
-    activityStatus.textContent = active.join(' · ');
-  } else if (activityMessageKey && performance.now() < activityMessageUntil) {
-    activityStatus.textContent = tr(activityMessageKey);
-  } else {
-    activityStatus.textContent = '';
-  }
+  const status = active.length ? active.join(' · ') :
+    (activityMessageKey && performance.now() < activityMessageUntil ? tr(activityMessageKey) : '');
+  if (activityStatus.textContent !== status) activityStatus.textContent = status;
 }
 
 function updateCampActivities(dt, t) {
@@ -5305,23 +5443,156 @@ actionButtons.kettle.addEventListener('click', startKettle);
 actionButtons.torch.addEventListener('click', toggleTorch);
 actionButtons.pinecone.addEventListener('click', () => {
   throwPinecone();
-  actionButtons.pinecone.disabled = true;
-  setTimeout(() => { if (!campTidied) actionButtons.pinecone.disabled = false; }, 450);
+  pineconeCooling = true;
+  refreshActionButtons();
+  setTimeout(() => { pineconeCooling = false; refreshActionButtons(); }, 450);
 });
 actionButtons.chop.addEventListener('click', startChopping);
 actionButtons.tidy.addEventListener('click', tidyCampItems);
 
 // 每帧校验视口：窗口隐藏时浏览器报告 0 尺寸且恢复可见不一定触发 resize 事件
+// 近看单独使用一台相机，退出后恢复原来的距离和朝向。
+const detailCam = new THREE.PerspectiveCamera(45,camera.aspect,.03,1000);
+const detailBar = document.getElementById('detailBar');
+const detailBack = document.getElementById('detailBack');
+const detailFire = document.getElementById('detailFire');
+const detailPhase = document.getElementById('detailPhase');
+const detailPoint = new THREE.Vector3();
+const detailShift = new THREE.Vector3();
+let inspecting = '', detailControls = null, returnFocus = null;
+function fitDetail() {
+  if (!inspecting) return;
+  const lunar=inspecting==='moon', staff=inspecting==='torch';
+  const fov = lunar ? 5.8 : staff ? 51 : 46;
+  const ratio = lunar ? 1 : staff ? .47 : .80;
+  detailCam.aspect=camera.aspect;
+  detailCam.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(fov*.5))/Math.min(1,camera.aspect/ratio)));
+  detailCam.near=lunar ? 180 : .03;
+  detailCam.updateProjectionMatrix();
+}
+function enterDetail(key) {
+  if (inspecting || (campTidied && key!=='moon') || !['moon','backpack','torch'].includes(key)) return;
+  inspecting=key;
+  const lunar=key==='moon', staff=key==='torch';
+  returnFocus=document.activeElement;
+  controls.enabled=false;
+  document.body.classList.add('inspecting');
+  detailBar.hidden=false;
+  detailFire.hidden=!staff;
+  document.getElementById('detailHint').hidden=lunar;
+  document.getElementById('detailMoon').hidden=!lunar;
+  detailBack.focus({preventScroll:true,focusVisible:false});
+  fitDetail();
+  if (lunar) {
+    detailCam.position.copy(camera.position);
+    detailCam.lookAt(detailPoint.copy(moonPos).add(detailCam.position));
+    setMoonPhase(P.moonPhase);
+  } else {
+    if (staff) torch.localToWorld(detailPoint.set(0,.82,0));
+    else detailPoint.set(0,.365,.025).add(PROP_GROUPS.backpack.position);
+    detailCam.position.copy(detailPoint).add(staff ? new THREE.Vector3(-1.03,.33,1.78) : new THREE.Vector3(.40,.395,1.395));
+    detailControls = new OrbitControls(detailCam,renderer.domElement);
+    detailControls.target.copy(detailPoint);
+    detailControls.enableDamping=true;
+    detailControls.enablePan=false;
+    detailControls.zoomToCursor=true;
+    detailControls.minDistance=staff ? .30 : .43;
+    detailControls.maxDistance=staff ? 2.7 : 2.15;
+    detailControls.maxPolarAngle=Math.PI*.49;
+    detailControls.update();
+  }
+  updateScales(inspecting ? detailCam : camera);
+}
+function exitDetail() {
+  if (!inspecting) return;
+  if (detailControls) detailControls.dispose();
+  detailControls=null;
+  controls.enabled=true;
+  inspecting='';
+  document.body.classList.remove('inspecting');
+  detailBar.hidden=true;
+  updateScales(inspecting ? detailCam : camera);
+  returnFocus?.focus?.({preventScroll:true});
+  returnFocus=null;
+}
+function updateView() {
+  if (!inspecting) controls.update();
+  if (inspecting==='torch' && detailControls) {
+    torch.localToWorld(detailShift.set(0,.82,0));
+    detailShift.sub(detailPoint);
+    detailCam.position.add(detailShift);
+    detailControls.target.add(detailShift);
+    detailPoint.add(detailShift);
+  }
+  if (detailControls) detailControls.update();
+  const view=inspecting ? detailCam : camera;
+  nightSky.position.copy(view.position);
+  return view;
+}
+detailBack.addEventListener('click',exitDetail);
+detailFire.addEventListener('click',toggleTorch);
+detailPhase.addEventListener('input',()=>{
+  const input=document.getElementById('moonPhaseInput');
+  input.value=detailPhase.value;
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  setMoonPhase(P.moonPhase);
+});
+addEventListener('keydown',e=>{ if(e.key==='Escape') exitDetail(); });
+{
+  const canvas=renderer.domElement;
+  const ray=new THREE.Raycaster(), pointer=new THREE.Vector2(), screen=new THREE.Vector3();
+  let down=null, last=null;
+  canvas.addEventListener('pointerdown',e=>{
+    if (!e.isPrimary || e.button!==0) { down=last=null; return; }
+    down={x:e.clientX,y:e.clientY,id:e.pointerId};
+  });
+  canvas.addEventListener('pointercancel',()=>{ down=last=null; });
+  canvas.addEventListener('pointermove',e=>{
+    if (down && Math.hypot(e.clientX-down.x,e.clientY-down.y)>7) down=last=null;
+  });
+  canvas.addEventListener('pointerup',e=>{
+    if (!down || down.id!==e.pointerId) return;
+    const {x,y}=down;
+    down=null;
+    const now=performance.now();
+    if (!last || now-last.time>380 || Math.hypot(x-last.x,y-last.y)>22) {
+      last={x,y,time:now}; return;
+    }
+    last=null;
+    if (inspecting) { exitDetail(); return; }
+    const rect=canvas.getBoundingClientRect();
+    pointer.set((x-rect.left)*2/rect.width-1,1-(y-rect.top)*2/rect.height);
+    ray.setFromCamera(pointer,camera);
+    const pack=PROP_GROUPS.backpack;
+    const hit=ray.intersectObjects(campTidied?[moon]:[moon,torch,pack],true)[0];
+    if (hit) {
+      let target=hit.object;
+      while (target.parent && target!==moon && target!==pack && target!==torch) target=target.parent;
+      enterDetail(target===moon?'moon':target===torch?'torch':'backpack');
+    } else if (!campTidied) {
+      // The projected handle can be narrower than a finger, especially on phones.
+      for (let j=0;j<=14;j++) {
+        torch.localToWorld(screen.set(0,j*.092,0)).project(camera);
+        if (screen.z<1 && Math.hypot((screen.x-pointer.x)*rect.width,(screen.y-pointer.y)*rect.height)<32) {
+          enterDetail('torch'); break;
+        }
+      }
+    }
+  });
+}
+
 let viewW = -1, viewH = -1;
 function fitViewport() {
   const w = innerWidth, h = innerHeight;
   if (w === viewW && h === viewH) return;
   if (w < 2 || h < 2) return;
   viewW = w; viewH = h;
-  camera.aspect = w / h;
+  camera.aspect=w/h;
+  camera.fov=Math.min(108,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(55*Math.PI/360)*Math.max(1,1.18/camera.aspect))));
   camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-  updateScales();
+  fitDetail();
+  renderer.setSize(w,h);
+  updateScales(inspecting ? detailCam : camera);
 }
 fitViewport();
 
@@ -5612,6 +5883,15 @@ function startAudio() {
    ============================================================ */
 const I18N = {
   zh: {
+    activities: '营地活动',
+    inspect: '近看',
+    backpackLook: '背包',
+    torchLook: '火把',
+    moonLook: '月球',
+    goBack: '返回营地',
+    rotateHint: '拖动旋转 · 双指或滚轮缩放',
+    moonCredit: '月面贴图与授权',
+    birthdaySettings: '生日惊喜设置',
     title: '夜间篝火 · Three.js',
     ovTitle: '夜 间 篝 火',
     ovEnter: '点击任意处进入（开启声音）',
@@ -5620,18 +5900,18 @@ const I18N = {
     acceptBlessing: '✓ 收下祝福',
     repeatBlessing: '↻ 再读一遍',
     blessingAccepted: '这份祝福已经被好好收下',
-    addLog: '🪵 加柴',
+    addLog: '加柴',
     lowFire: '🪵 火势渐弱——点「加柴」续燃',
-    roast: '🍡 烤棉花糖',
-    kettle: '🫖 煮水',
-    lightTorch: '🔥 点燃火把',
-    extinguishTorch: '💨 熄灭火把',
-    throwPinecone: '🌰 投掷松果',
-    chop: '🪓 劈柴',
-    tidyItems: '🧹 收拾物品',
-    placeItems: '⛺ 摆放物品',
-    roastProgress: p => `🍡 烘烤 ${p}%`,
-    kettleProgress: p => `🫖 加热 ${p}%`,
+    roast: '烤棉花糖',
+    kettle: '煮水',
+    lightTorch: '点燃火把',
+    extinguishTorch: '熄灭火把',
+    throwPinecone: '投掷松果',
+    chop: '劈柴',
+    tidyItems: '收拾物品',
+    placeItems: '摆放物品',
+    roastProgress: p => `烘烤 ${p}%`,
+    kettleProgress: p => `加热 ${p}%`,
     roastStatus: p => `棉花糖烘烤中 ${p}%`,
     kettleStatus: p => `水温上升中 ${p}%`,
     torchLighting: '火把正在引燃',
@@ -5692,6 +5972,15 @@ const I18N = {
       `光照衰减：decay = 2（平方反比定律）`
   },
   en: {
+    activities: 'Camp activities',
+    inspect: 'Look closer',
+    backpackLook: 'Backpack',
+    torchLook: 'Torch',
+    moonLook: 'Moon',
+    goBack: 'Back to camp',
+    rotateHint: 'Drag to orbit · pinch or scroll to zoom',
+    moonCredit: 'Lunar maps and licenses',
+    birthdaySettings: 'Birthday settings',
     title: 'Night Campfire · Three.js',
     ovTitle: 'Night Campfire',
     ovEnter: 'Click anywhere to enter (sound on)',
@@ -5700,18 +5989,18 @@ const I18N = {
     acceptBlessing: '✓ Accept blessing',
     repeatBlessing: '↻ Read again',
     blessingAccepted: 'The blessing has been warmly received',
-    addLog: '🪵 Add log',
+    addLog: 'Add log',
     lowFire: '🪵 The fire is dying — click “Add log” to keep it going',
-    roast: '🍡 Roast marshmallow',
-    kettle: '🫖 Boil water',
-    lightTorch: '🔥 Light torch',
-    extinguishTorch: '💨 Extinguish torch',
-    throwPinecone: '🌰 Toss pinecone',
-    chop: '🪓 Chop wood',
-    tidyItems: '🧹 Pack up',
-    placeItems: '⛺ Set up camp',
-    roastProgress: p => `🍡 Roasting ${p}%`,
-    kettleProgress: p => `🫖 Heating ${p}%`,
+    roast: 'Roast marshmallow',
+    kettle: 'Boil water',
+    lightTorch: 'Light torch',
+    extinguishTorch: 'Extinguish torch',
+    throwPinecone: 'Toss pinecone',
+    chop: 'Chop wood',
+    tidyItems: 'Pack up',
+    placeItems: 'Set up camp',
+    roastProgress: p => `Roasting ${p}%`,
+    kettleProgress: p => `Heating ${p}%`,
     roastStatus: p => `Marshmallow roasting ${p}%`,
     kettleStatus: p => `Water heating ${p}%`,
     torchLighting: 'Lighting the torch',
@@ -5772,6 +6061,15 @@ const I18N = {
       `Light falloff: decay = 2 (inverse-square law)`
   },
   ja: {
+    activities: 'キャンプの操作',
+    inspect: '近くで見る',
+    backpackLook: 'リュック',
+    torchLook: '松明',
+    moonLook: '月',
+    goBack: 'キャンプに戻る',
+    rotateHint: 'ドラッグで回転 · ピンチかホイールでズーム',
+    moonCredit: '月面画像とライセンス',
+    birthdaySettings: '誕生日の設定',
     title: '夜の焚き火 · Three.js',
     ovTitle: '夜 の 焚 き 火',
     ovEnter: '画面をクリックして開始（音が出ます）',
@@ -5780,18 +6078,18 @@ const I18N = {
     acceptBlessing: '✓ 祝福を受け取る',
     repeatBlessing: '↻ もう一度読む',
     blessingAccepted: '祝福を大切に受け取りました',
-    addLog: '🪵 薪をくべる',
+    addLog: '薪をくべる',
     lowFire: '🪵 火が弱まっています——「薪をくべる」で継続',
-    roast: '🍡 マシュマロを焼く',
-    kettle: '🫖 お湯を沸かす',
-    lightTorch: '🔥 松明に火をつける',
-    extinguishTorch: '💨 松明を消す',
-    throwPinecone: '🌰 松ぼっくりを投げる',
-    chop: '🪓 薪割り',
-    tidyItems: '🧹 道具を片付ける',
-    placeItems: '⛺ 道具を設置する',
-    roastProgress: p => `🍡 焼き中 ${p}%`,
-    kettleProgress: p => `🫖 加熱中 ${p}%`,
+    roast: 'マシュマロを焼く',
+    kettle: 'お湯を沸かす',
+    lightTorch: '松明に火をつける',
+    extinguishTorch: '松明を消す',
+    throwPinecone: '松ぼっくりを投げる',
+    chop: '薪割り',
+    tidyItems: '道具を片付ける',
+    placeItems: '道具を設置する',
+    roastProgress: p => `焼き中 ${p}%`,
+    kettleProgress: p => `加熱中 ${p}%`,
     roastStatus: p => `マシュマロを焼いています ${p}%`,
     kettleStatus: p => `お湯を沸かしています ${p}%`,
     torchLighting: '松明に火を移しています',
@@ -5895,7 +6193,6 @@ bindText(document.getElementById('ovHint'), 'ovHint');
 bindText(document.getElementById('bdayUnlockHint'), 'unlockHint');
 bindText(document.getElementById('bdayAccept'), 'acceptBlessing');
 bindText(document.getElementById('bdayRepeat'), 'repeatBlessing');
-bindText(document.getElementById('addLog'), 'addLog');
 bindText(document.getElementById('panelTitle'), 'panelTitle');
 
 const langBtns = [...document.querySelectorAll('#langSwitch button')];
@@ -5903,6 +6200,8 @@ function applyLang(l) {
   lang = l;
   document.documentElement.lang = { zh: 'zh-CN', en: 'en', ja: 'ja' }[l];
   document.title = tr('title');
+  for (const [id,key] of Object.entries({ addLog: 'addLog', activityBar: 'activities', bdayGear: 'birthdaySettings',
+      detailBack: 'goBack', detailPhase: 'moonPhase' })) labelTool(document.getElementById(id), tr(key));
   for (const b of boundTexts) b.el.textContent = tr(b.key);
   for (const b of boundTips) b.el.title = tr(b.key);
   for (const btn of langBtns) btn.classList.toggle('active', btn.dataset.lang === l);
@@ -5944,6 +6243,7 @@ bindText(sceneBtns[1], 'sceneBeach');
 const overlay = document.getElementById('overlay');
 function enterScene() {
   if (!audio) startAudio();
+  overlay.inert = true;
   overlay.classList.add('hidden');
 }
 overlay.addEventListener('click', enterScene, { once: true });
@@ -5977,7 +6277,6 @@ let windVX = 0.19, windVZ = 0.10;   // 风矢量 = windNow×(cos,sin)，供火�
 let rainNow = 0, cloudNow = 0.25;   // 平滑后的天气量（追随 P.rain / P.cloud）
 let lastMoonPhase = -1;             // 月相变化时才重算太阳方向
 let hudTimer = 0;
-const _airGlow = new THREE.Color();
 
 function animate() {
   requestAnimationFrame(animate);
@@ -6034,21 +6333,17 @@ function step(dt, t) {
     c.sprite.position.copy(c.base).addScaledVector(moonSide, c.off);
     c.sprite.material.opacity = Math.min(0.95, c.baseOp * (0.5 + 1.5 * cloudNow));
   }
-  moonLight.intensity = P.moonInt * (1 - 0.7 * cloudNow);      // 云厚则月光与月面压暗
-  // 天光随月光强度联动（满月夜更亮），云层遮挡时减弱；月亮方位的天空辉光同步。
-  // 饱和曲线：默认 0.12 → 1.25，滑块拉满 0.6 → 1.77（线性时高达 3.45，浅色沙滩过曝发白）。
-  // 基线 0.45 → 0.65（2.0 复查）：火光照不到的地面从死黑变为可辨的深蓝灰冷补光，满月沙滩仍无过曝
-  const mk = 6 * P.moonInt;
-  hemiLight.intensity = (0.65 + 1.43 * mk / (1 + mk)) * (1 - 0.35 * cloudNow);
-  skyDome.material.uniforms.uGlowK.value = (1 - 0.6 * cloudNow) * Math.min(1.5, P.moonInt / 0.12);
-  if (moonMat) {                                               // 与天穹着色器同一公式取月亮方向天空色
-    const su = skyDome.material.uniforms;
-    moonMat.uniforms.uAir.value.copy(su.uHorizon.value)
-      .lerp(su.uZenith.value, Math.pow(Math.max(moonDir.y, 0), 0.42))
-      .add(_airGlow.copy(su.uGlow.value).multiplyScalar(0.85 * su.uGlowK.value));
-  }
-  if (moonMat)  moonMat.uniforms.uDim.value = 1 - 0.7 * cloudNow;
-  if (moonHalo) moonHalo.material.opacity = 1 - 0.6 * cloudNow;
+  const phaseBrightness = Math.sqrt(litFraction);
+  const strength = .68+.89*phaseBrightness;
+  moonLight.intensity = P.moonInt*strength*(1-.7*cloudNow);
+  const mk = 6 * P.moonInt*strength;
+  const closeUp = inspecting==='backpack' || inspecting==='torch';
+  hemiLight.color.setHex(closeUp ? 0xc7d8ff : 0x8ea4d2);
+  hemiLight.groundColor.setHex(closeUp ? 0x8b7166 : 0x2a2218);
+  hemiLight.intensity = (.65+1.43*mk/(1+mk))*(1-.35*cloudNow)+(closeUp ? 1.04 : 0);
+  skyUniforms.uGlowK.value = (1-.6*cloudNow)*Math.min(1.5,P.moonInt/.12)*(.19+.96*phaseBrightness);
+  skyUniforms.uHaloK.value = skyUniforms.uGlowK.value*1.3*phaseBrightness;
+  moonMat.uniforms.uDim.value = 1-.79*cloudNow;
   // 提灯：稳定暖光中带极轻摇曳
   const lanternFlick = 0.9 + 0.07 * Math.sin(t * 6.3) + 0.03 * Math.sin(t * 23.1);
   campLight.intensity = campTidied ? 0 : LANTERN_INT * lanternFlick;
@@ -6115,8 +6410,7 @@ function step(dt, t) {
 
   starMat.uniforms.uTime.value = t;   // 星光闪烁
 
-  controls.update();
-  renderer.render(scene, camera);
+  renderer.render(scene, updateView());
 }
 
 /* ============================================================
@@ -6922,6 +7216,27 @@ animate();
   ];
 
   const body = document.getElementById('panelBody');
+  const lookTitle = document.createElement('div');
+  lookTitle.className = 'pgroup';
+  bindText(lookTitle, 'inspect');
+  const options = document.createElement('div');
+  options.id = 'viewOptions';
+  for (const key of ['backpack', 'torch', 'moon']) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.look = key;
+    bindText(btn, key + 'Look');
+    btn.addEventListener('click', () => enterDetail(key));
+    options.append(btn);
+  }
+  const credit = document.createElement('a');
+  credit.id = 'moonCredit';
+  credit.href = 'assets/textures/moon/CREDITS.txt';
+  credit.target = '_blank';
+  credit.rel = 'noopener';
+  bindText(credit, 'moonCredit');
+  bindText(document.getElementById('detailHint'), 'rotateHint');
+  body.append(lookTitle, options, credit);
   for (const [gkey, items] of groups) {
     const h = document.createElement('div');
     h.className = 'pgroup';
@@ -6938,6 +7253,7 @@ animate();
       val.className = 'pval';
       const input = document.createElement('input');
       input.type = 'range';
+      if (key === 'moonPhase') input.id = 'moonPhaseInput';
       input.min = min; input.max = max; input.step = stp; input.value = P[key];
       const dec = stp >= 1 ? 0 : stp >= 0.1 ? 1 : stp >= 0.01 ? 2 : 3;
       const show = v => { val.textContent = Number(v).toFixed(dec); };
@@ -6992,7 +7308,7 @@ animate();
   const panel = document.getElementById('panel');
   const arrow = document.getElementById('panelArrow');
   document.getElementById('panelHead').addEventListener('click', () => {
-    panel.classList.toggle('collapsed');
+    document.getElementById('panelHead').setAttribute('aria-expanded', String(!panel.classList.toggle('collapsed')));
     arrow.textContent = panel.classList.contains('collapsed') ? '▸' : '▾';
   });
 }
@@ -7012,7 +7328,7 @@ applyLang(lang);
 
 // 调试钩子：在 rAF 被节流的环境（如隐藏窗口）中手动驱动帧
 window.__campfire = {
-  renderer, scene, camera, step, P, applyLang, applyScene, tossLog, activateBirthday,
+  renderer, scene, camera, step, P, applyLang, applyScene, tossLog, activateBirthday, enterDetail, exitDetail,
   startRoasting, startKettle, toggleTorch, throwPinecone, startChopping, tidyCampItems, placeCampItems,
   exportGLB, loadModelOverrides, EXPORT_TARGETS,
   isCampTidied: () => campTidied,

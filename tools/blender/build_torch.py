@@ -1,113 +1,136 @@
-"""
-Campfire · Cloth-wrapped camp torch (Blender 4.x, bpy) — Stage 5
-
-    blender --background --python tools/blender/build_torch.py [-- --preview]
-    python tools/blender/build_torch.py [--preview]              # pip "bpy" module
-
-Outputs  assets/models/torch.glb · assets/source/torch/torch.blend (+ preview.png)
-Contract TorchRoot (origin = foot of the staff, axis +Z / glTF +Y) · FlameAnchor (top of the head, y 1.292:
-         flame particles + point light) · optional GripAnchor · parts Handle, Wrap ·
-         material TorchEmber (emissive map = ember gradient, intensity driven by the ignite progress)
-         (see src/assets/ModelRegistry.js)
-
-A 1.3 m staff cut from a slightly crooked branch, debarked and hand-worn, with a couple of knots; the head
-is a bundle of pitch-soaked burlap bound round the top with spiral strips and jute twine, already charred
-at the top from earlier use. The ember map glows over the top ~12 cm with a ragged burn line.
-One baked atlas (UV1): staff colour / ORM / relief normal; head colour / ORM + tiling weave normal (UV0)
-+ emissive (UV1).
+"""Campfire · split oak torch with a riveted brazier and pitch-soaked linen.
+Run blender -b -P tools/blender/build_torch.py -- --preview
 """
 import math
 import os
 import sys
+from collections import defaultdict
+from math import cos, sin, tau
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cf_common as C            # noqa: E402  (imports bpy first)
-import bpy                       # noqa: E402
-from mathutils import Vector     # noqa: E402
+import cf_common as C
+from mathutils import Vector
 
 OUT_GLB = os.path.join(C.REPO, 'assets', 'models', 'torch.glb')
 SRC = os.path.join(C.REPO, 'assets', 'source', 'torch')
 TEX = os.path.join(SRC, 'textures')
-PREVIEW = '--preview' in sys.argv
-
-HEAD_TOP = 1.292                 # FlameAnchor (kept from v1: the ignite animation dips this point into the fire)
-WOOD = '#62492f'
-CLOTH = '#3b2d21'
-
 C.reset()
-root = C.empty('TorchRoot', size=0.1)
+root = C.empty('TorchRoot', size=.10)
+C.empty('FlameAnchor', (0, 0, 1.292), root, size=.04)
+C.empty('GripAnchor', (0, 0, .58), root, size=.04)
+bins = defaultdict(list)
+OAK = ('#845634', .70, 0, 3)
+IRON = ('#4d4c4a', .51, .66, 0)
+DARK = ('#2c2a28', .57, .50, 0)
+BRASS = ('#d4a25c', .4, .60, 0)
+HIDE = ('#75391f', .78, 0, 0)
+EDGE = ('#ae6434', .71, 0, 0)
+LACE = ('#e1af6e', .87, 0, 0)
+PITCH = ('#764526', .97, 0, 5)
+CHAR = ('#372118', .91, 0, 4)
 
 
-def tag(ob, hexcol, rough, pattern):
-    ob['cf_color'] = C.srgb(hexcol)
-    ob['cf_rough'] = rough
-    ob['cf_pattern'] = float(pattern)
+def add(ob, mat):
+    bins[mat].append(ob)
     return ob
 
 
-# ------------------------------------------------------------------ staff
-axis = C.catmull([(0.0, 0.0, 0.0), (0.004, 0.002, 0.25), (-0.003, 0.004, 0.52), (0.005, -0.002, 0.78),
-                  (0.0, 0.0, 1.02)], 6)
-n = len(axis)
-radii = []
-for i, p in enumerate(axis):
-    z = p[2]
-    r = 0.027 + 0.006 * (z / 1.02)                  # thicker toward the head
-    if z < 0.03:
-        r *= 0.72 + 0.28 * (z / 0.03)               # rounded, slightly pointed foot
-    radii.append(r)
-staff = tag(C.sweep('Staff', axis, radii, sides=12, cap_start=True, cap_end=True), WOOD, 0.72, 3)
-knots = []
-for z, a in ((0.34, 0.6), (0.71, 3.4)):
-    d = Vector((math.cos(a), math.sin(a), 0))
-    knots.append(tag(C.rounded_box(f'Knot{z:g}', (0.018, 0.022, 0.009), d * 0.029 + Vector((0, 0, z)),
-                                   normal=tuple(d), tangent=(0, 0, 1), p=2.2, res=3), '#5a3f27', 0.8, 3))
+def radial(a, r=1., z=0.):
+    return Vector((r*cos(a), r*sin(a), z))
 
-# ------------------------------------------------------------------ head
-head = []
-head.append(tag(C.lathe('WrapCore', [
-    (0.030, 0.935), (0.046, 0.950), (0.060, 0.968), (0.068, 0.995), (0.071, 1.05), (0.072, 1.14),
-    (0.071, 1.21), (0.067, 1.255), (0.058, 1.280), (0.040, 1.2915), (0.018, 1.2945), (0.0, 1.295)
-], 20), CLOTH, 0.95, 5))
-# spiral burlap strips over the bundle
-for j, (turns, ph, z0, z1) in enumerate(((2.3, 0.0, 0.975, 1.265), (-1.6, 2.2, 1.0, 1.24))):
-    pts, nrm = [], []
-    for i in range(49):
-        u = i / 48
-        z = z0 + (z1 - z0) * u
-        a = ph + turns * 2 * math.pi * u
-        rr = 0.0735 - 0.004 * abs(u - 0.5) * 2
-        pts.append((rr * math.cos(a), rr * math.sin(a), z))
-        nrm.append((math.cos(a), math.sin(a), 0))
-    head.append(tag(C.strip(f'Strip{j}', pts, nrm, 0.030, 0.003), CLOTH, 0.95, 5))
-# jute twine lashing at the base of the head
-twine = [(0.0585 * math.cos(2 * math.pi * 5 * i / 90), 0.0585 * math.sin(2 * math.pi * 5 * i / 90),
-          0.957 + 0.024 * i / 90) for i in range(91)]
-head.append(tag(C.curve_tube('Twine', twine, 0.0026, sides=6), '#8c7a57', 0.9, 0))
 
-# ------------------------------------------------------------------ anchors, bake, materials
-C.empty('FlameAnchor', (0, 0, HEAD_TOP), root, size=0.04)
-C.empty('GripAnchor', (0.002, 0.003, 0.58), root, size=0.04)
+def ring(name, z, r, h, mat, sides=18):
+    shape = [(.84, -.50), (.955, -.50), (1, -.33), (1, .33), (.955, .5), (.84, .5)]
+    add(C.lathe(name, [(s*r, z+t*h) for s,t in shape], sides), mat)
 
-parts = [staff] + knots + head
-C.unwrap_uv1(parts, uv0_tile=0.08)
-base_p, orm_p, nrm_p, emi_p = C.bake_weathering(
-    parts, 'torch', TEX, size=512, dirt_height=0.06, fade=0.15, edge_wear=0.25, ao_distance=0.03,
-    seed=31.0, patterns=True, glow_z=(1.17, 1.29), normal_depth=0.0015)
-weave = C.weave_normal('torch_weave_normal', TEX, size=256, period=5, strength=2.0)
-M_WOOD = C.baked_material('TorchWood', base_p, orm_p, nrm_p, 0.8, normal_uv='UV1')
-M_EMBER = C.baked_material('TorchEmber', base_p, orm_p, weave, 0.9, emissive_path=emi_p, emissive_strength=1.0)
 
-for o in [staff] + knots:
-    C.set_material(o, M_WOOD)
-C.join([staff] + knots, 'Handle').parent = root
-for o in head:
-    C.set_material(o, M_EMBER)
-C.join(head, 'Wrap').parent = root
+def stud(name, a, r, z, size):
+    add(C.sweep(name, [radial(a, r+d*size, z) for d in (-.38, .14, .46)],
+                [size, size, .63*size], sides=6, cap_start=False, cap_end=True), BRASS)
 
+
+# Each socket overlaps the stave, including the long split seam under the laces.
+add(C.lathe('Oak', [(0,.046),(.021,.046),(.025,.105),(.026,.196),(.024,.303),
+                    (.027,.428),(.028,.578),(.028,.691),(.032,.776),(.033,.892),(0,.892)], 16), OAK)
+for a, r, z in [(-.94,.025,.212),(-2.38,.025,.363),(.75,.030,.747)]:
+    add(C.rounded_box('Knot', (.013,.025,.006), radial(a,r,z), normal=radial(a),
+                      tangent=(0,0,1), res=2, p=2.4), ('#4d2b18',.83,0,3))
+add(C.lathe('Ferrule', [(0,0),(.012,0),(.026,.041),(.028,.081),(.024,.092)], 16), DARK)
+ring('Foot band',.084,.029,.011,BRASS,16)
+seam = -1.78
+grip_path = [seam+.26+(tau-.52)*i/18 for i in range(19)]
+add(C.strip('Hide', [radial(a,.032,.5715) for a in grip_path], [radial(a) for a in grip_path],
+            .239, .008), HIDE)
+for s in (-1,1):
+    a = seam+.264*s
+    add(C.curve_tube('Bound edge', [radial(a,.035,z) for z in (.452,.691)],.0022,sides=6), EDGE)
+    for j in range(9):
+        z = .461+.0275*j
+        stud('Eyelet',seam+.384*s,.036,z,.0041)
+        if j < 8:
+            cord = [radial(seam+s*u,r,z+v) for u,r,v in [(.38,.037,0),(0,.038+.00155*s,.01375),(-.38,.037,.0275)]]
+            add(C.curve_tube('Waxed lace',cord,.00165,sides=4), LACE)
+for z in (.445,.699):
+    ring('Grip collar',z,.0385,.022,IRON)
+    ring('Beading',z,.0392,.010,BRASS)
+eye = -2.96
+loop = [radial(eye,.047+.012*cos(tau*i/14),.693+.016*sin(tau*i/14)) for i in range(15)]
+add(C.curve_tube('Ring',loop,.0032,sides=6),BRASS)
+wrist = C.catmull([radial(eye,r,z) for r,z in [(.048,.69),(.065,.655),(.094,.541),(.091,.443),
+                                               (.077,.422),(.059,.444),(.05,.532),(.053,.678),(.061,.66)]],3)
+add(C.strip('Wrist sling',wrist,[radial(eye+math.pi/2) for _ in wrist],.016,.004),HIDE)
+
+# Forged socket and open basket. The tines and hoops stay dark while the fuel glows.
+add(C.lathe('Socket',[(.03,.818),(.037,.828),(.036,.895),(.039,.915),(.053,.93),(.069,.958),(.077,.995),(.069,.991)],20),IRON)
+for z,r,h,mat in [(.829,.039,.014,BRASS),(.887,.038,.01,DARK),(.904,.041,.013,BRASS),
+                  (.945,.066,.012,DARK),(.983,.079,.026,IRON),(.979,.08,.007,BRASS),
+                  (1.169,.099,.033,IRON),(1.181,.100,.009,BRASS)]:
+    ring('Braze',z,r,h,mat,20)
+for j in range(8):
+    a = -math.pi*.5+tau*j/8
+    pts = [radial(a,r,z) for r,z in [(.054,.935),(.075,.979),(.093,1.104),(.096,1.174),(.096,1.197),(.094,1.222)]]
+    add(C.strip('Spear',pts,[radial(a)]*len(pts),.023,.008,taper=lambda t: 1 if t<.99 else .065),DARK)
+    stud('Rivet',a,.079,.99,.0058)
+    stud('Rivet',a,.1,1.165,.0066)
+add(C.lathe('Wick',[(0,.954),(.054,.951),(.069,.984),(.076,1.074),(.083,1.178),
+                    (.078,1.215),(.064,1.253),(.036,1.266),(0,1.269)],18),PITCH)
+helix, normals, hem = [], [], []
+for i in range(91):
+    t=i/90
+    a=tau*5*t
+    z=.98+.231*t
+    r=.071+.012*min(1., t*1.32)-.004*max(0,(t-.88)/.12)
+    helix.append(radial(a,r,z))
+    normals.append(radial(a))
+    hem.append(radial(a,r+.0018,z-.019))
+add(C.strip('Pitch linen',helix,normals,.042,.0038),('#8e5a35',.95,0,5))
+add(C.curve_tube('Scorched hem',hem,.0014,sides=4),('#482d1d',.97,0,5))
+for i in range(12):
+    a = tau*i/12
+    z = 1.259+.025*(.5+.5*sin(i*1.716))
+    points=[radial(a,.061,1.18),radial(a+.03,.068,1.23),radial(a+.12,.063+.012*sin(i*2),z)]
+    add(C.sweep('Splint',points,[.012,.014,.009],5,cap_end=True,smooth=False),CHAR)
+add(C.lathe('Char crown',[(.065,1.23),(.051,1.269),(.031,1.284),(0,1.292)],14,smooth=False),CHAR)
+C.merge_flat_panels(2.5)
+parts, head, shaft = [], [], []
+for (color,rough,metal,pattern),items in bins.items():
+    ob=C.join(items,items[0].name)
+    ob['cf_color'],ob['cf_rough'],ob['cf_metal'],ob['cf_pattern']=C.srgb(color),rough,float(metal),float(pattern)
+    parts.append(ob)
+    (head if pattern in (4,5) else shaft).append(ob)
+C.unwrap_uv1(parts, uv0_tile=.074,margin=.004)
+base,orm,relief,glow=C.bake_weathering(parts,'torch',TEX,size=1024,dirt_height=.054,fade=.15,
+    edge_wear=.51,ao_distance=.04,patterns=True,metal=True,seed=29,glow_z=(1.148,1.266),
+    glow_colors=('#901604','#ff8129'),grain_contrast=1.,normal_depth=.0024,soot_top=(1.143,1.29,.67))
+wood=C.baked_material('TorchWood',base,orm,relief,.85,normal_uv='UV1')
+weave=C.weave_normal('torch_weave_normal',TEX,size=256,period=6,strength=1.9)
+ember=C.baked_material('TorchEmber',base,orm,weave,.92,emissive_path=glow,emissive_strength=1)
+for things,material,name in [(shaft,wood,'Handle'),(head,ember,'Wrap')]:
+    for ob in things:
+        C.set_material(ob,material)
+    C.join(things,name).parent=root
 print(f'[torch] triangles: {C.triangle_count()}')
-print(f'[torch] exported {OUT_GLB} ({C.export_glb(OUT_GLB) / 1024:.0f} KB)')
+print(f'[torch] exported {OUT_GLB} ({C.export_glb(OUT_GLB,tangents=True) / 1024:.0f} KB)')
 print(f'[torch] saved .blend ({C.save_blend(os.path.join(SRC, "torch.blend")) / 1024:.0f} KB)')
-if PREVIEW:
-    C.preview(os.path.join(SRC, 'preview.png'), (0.55, -0.75, 1.35), (0, 0, 1.0), key_loc=(0.5, -0.8, 1.6))
-    print('[torch] preview rendered')
+if '--preview' in sys.argv:
+    C.preview(os.path.join(SRC,'preview.png'),(-.80,-1.97,1.14),(0,0,.652),key_loc=(.4,-1,1.7),size=(700,960),samples=22)

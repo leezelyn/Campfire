@@ -35,8 +35,8 @@ PREVIEW = '--preview' in sys.argv
 TOP = 0.342                      # top face (v1 value: the chop log / split keyframes are built on it)
 R = 0.172
 SIDES = 28
-BARK = '#4a3d31'
-WOOD = '#a88b64'
+BARK = '#553822'
+WOOD = '#c99d66'
 # resting axe pose (AxeSocket), in the scene's (three.js) stump space: bit ~2 cm into the top, off the centre
 # (the log to split stands at the centre), handle rising outward at ~30°. v1 buried the whole head sideways.
 REST_EDGE = Vector((0.085, TOP - 0.02, 0.055))
@@ -154,8 +154,30 @@ for p in hp:
     hr.append(r)
 handle = C.sweep('Handle', hp, hr, sides=10, cap_start=True, cap_end=True)
 handle.data.transform(Matrix.Diagonal((0.82, 1.2, 1.0, 1.0)))         # oval: deeper toward the bit
-tag(handle, '#8b6a44', 0.7, 3)
-axe = [head, handle]
+tag(handle, '#9f6b3f', 0.7, 3)
+# Oval hide grip, raised leather lacing, two pinned collars and a butt loop.
+grip=[]
+for z0,z1,r,colour,metal in [(.249,.366,.0175,'#75371f',0),(.245,.255,.018,'#c28842',.56),(.361,.372,.019,'#c28842',.56)]:
+    pts=C.catmull([(0,.002-.004*k/5,z0+(z1-z0)*k/5) for k in range(6)],1)
+    ob=C.sweep('Grip',pts,[r*.95,r,r,r,r,r*.95],12,cap_end=True)
+    ob.data.transform(Matrix.Diagonal((.862,1.24,1.,1.)))
+    grip.append(tag(ob,colour,.55,0,metal))
+points=[]
+for j in range(106):
+    t=j/105
+    a=t*math.tau*7
+    points.append((.0157*math.cos(a),.0222*math.sin(a)+.002-.005*t,.254+.109*t))
+grip.append(tag(C.curve_tube('Binding',points,.0017,sides=4),'#ad6132',.7))
+for z in (.056,.392):
+    grip.append(tag(C.sweep('Rivet',[(-.018,-.006,z),(.018,-.006,z)],[.004,.004],8,cap_end=True),'#ecc281',.37,0,.66))
+axe = [head, handle]+grip
+# Tapering scars across the freshly hewn top and checks along the bark.
+for i in range(7):
+    a=i*2.39996
+    r=.132
+    pts=[(rad*math.cos(a+.026*math.sin(j*1.41)),rad*math.sin(a+.026*math.sin(j*1.41)),TOP+.0018) for j,rad in enumerate((.089,.118,.131,.148,.158))]
+    stump.append(tag(C.strip('Split scar',pts,[(0,0,1)]*len(pts),.004,.0008,taper=lambda t:.1+t*.79),'#48281b',.84))
+
 
 # ------------------------------------------------------------------ the log to split, and one of its halves
 # conventions of the v1 procedural pieces (the chop animation / debris physics are built on them):
@@ -229,25 +251,27 @@ hroot.rotation_euler = (0, math.pi / 2, 0)
 bpy.context.view_layer.update()
 
 parts = stump + axe + chop_log + chop_half
+C.merge_flat_panels(2.0)
 C.unwrap_uv1(parts, uv0_tile=0.1)
 base_p, orm_p, nrm_p, emi_p = C.bake_weathering(
-    parts, 'chopping', TEX, size=512, dirt_height=0.07, fade=0.25, edge_wear=0.2, ao_distance=0.04,
-    seed=53.0, patterns=True, normal_depth=0.003, metal=True, tip_color='#a3a6aa')
+    parts, 'chopping', TEX, size=768, dirt_height=0.07, fade=0.25, edge_wear=0.2, ao_distance=0.04,
+    seed=53.0, patterns=True, normal_depth=0.003, metal=True, tip_color='#c5c5be', grain_contrast=.8)
 M_WOOD = C.baked_material('ChopWood', base_p, orm_p, nrm_p, 0.9, normal_uv='UV1')
 M_STEEL = C.baked_material('AxeSteel', base_p, orm_p, None)
 for o in stump:
     C.set_material(o, M_WOOD)
 C.join(stump, 'Stump')
 C.set_material(head, M_STEEL)
-C.set_material(handle, M_WOOD)
-C.join([head, handle], 'Axe')
+for ob in axe[1:]:
+    C.set_material(ob,M_WOOD)
+C.join(axe, 'Axe')
 for o in chop_log + chop_half:
     C.set_material(o, M_WOOD)
 C.join(chop_log, 'ChopLog')
 C.join(chop_half, 'ChopHalf')
 
 print(f'[chopping] triangles: {C.triangle_count()}')
-print(f'[chopping] exported {OUT_GLB} ({C.export_glb(OUT_GLB) / 1024:.0f} KB)')
+print(f'[chopping] exported {OUT_GLB} ({C.export_glb(OUT_GLB,tangents=True) / 1024:.0f} KB)')
 print(f'[chopping] saved .blend ({C.save_blend(os.path.join(SRC, "chopping.blend")) / 1024:.0f} KB)')
 if PREVIEW:
     C.preview(os.path.join(SRC, 'preview.png'), (0.62, -0.95, 0.75), (0, 0, 0.3), key_loc=(0.5, -0.9, 1.1))

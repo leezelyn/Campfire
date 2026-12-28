@@ -81,7 +81,7 @@ export const MODEL_REGISTRY = {
   kettle: {
     ready: true, stage: 4, url: 'assets/models/kettle.glb',
     root: 'KettleRoot',                         // 原点 = 壶底圈足中心，壶嘴朝 +X
-    anchors: { steam: 'SteamAnchor' },          // 替代硬编码的蒸汽口 (0.38, 0.31, 0)
+    anchors: { steam: 'SteamAnchor', bail: 'BailAnchor' },          // 替代硬编码的蒸汽口 (0.38, 0.31, 0)
     parts: { body: 'Body', handle: 'Handle', lid: 'Lid?', spout: 'Spout?' },
     materials: { body: 'KettleIron' },
     perInstanceMaterials: ['body'],             // 受热自发光逐实例驱动
@@ -93,7 +93,8 @@ export const MODEL_REGISTRY = {
   },
   'kettle-stand': {
     ready: true, stage: 4, url: 'assets/models/kettle.glb',
-    root: 'KettleStandRoot', anchors: { rest: 'RestAnchor' }   // RestAnchor = 顶圈上沿（壶底落点）
+    root: 'KettleStandRoot', anchors: { hook: 'HookAnchor' },
+    parts: { suspension: 'Suspension', chain: 'ChainAndHook' }
   },
 
   // Stage 5 —— 火把 / 松果 / 木柴（tools/blender/build_torch.py、build_pinecone.py、build_firewood.py）
@@ -103,7 +104,9 @@ export const MODEL_REGISTRY = {
     anchors: { flame: 'FlameAnchor', grip: 'GripAnchor?' },   // 替代硬编码的火把头 y=1.292
     parts: { handle: 'Handle', wrap: 'Wrap' },
     materials: { ember: 'TorchEmber' },                       // 余烬贴图的强度由引燃进度驱动
-    prepare(model) {
+    prepare(model, THREE) {
+      softNearField(model.parts.handle.material, THREE, .18);
+      softNearField(model.materials.ember, THREE, .18);
       model.materials.ember.emissiveIntensity = 0;            // 未点燃
     }
   },

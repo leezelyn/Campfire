@@ -1,291 +1,262 @@
+"""Campfire · expedition pack with a stitched badge, rolled blanket, flask and map.
+Run blender -b -P tools/blender/build_backpack.py -- --preview
 """
-Campfire · Backpack asset build (Blender 4.x, bpy) — Stage 2
-
-    blender --background --python tools/blender/build_backpack.py [-- --preview]
-    python tools/blender/build_backpack.py [--preview]          # pip "bpy" module
-
-Outputs  assets/models/backpack.glb · assets/source/backpack/backpack.blend (+ preview.png)
-Contract BackpackRoot (root) · optional HandleSocketL/R, LidPivot (see src/assets/ModelRegistry.js)
-
-A used ~50 L trekking pack standing on its base, front (pocket side) toward Blender −Y (glTF +Z, the fire).
-Soft fabric panels are superellipsoids deformed with load bulge, compression folds and strap pinches;
-straps are surface-conforming webbing; one baked weathered atlas (UV1) + tiling weave normal (UV0).
-"""
-import math
 import os
 import sys
+import math
+from math import sin, cos, tau, pi
+from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cf_common as C            # noqa: E402  (imports bpy first)
-import bpy                       # noqa: E402
-from mathutils import Vector     # noqa: E402
+import cf_common as C
+import bpy
+from mathutils import Vector, Matrix
 
 OUT_GLB = os.path.join(C.REPO, 'assets', 'models', 'backpack.glb')
 SRC = os.path.join(C.REPO, 'assets', 'source', 'backpack')
-TEX = os.path.join(SRC, 'textures')
-PREVIEW = '--preview' in sys.argv
-ss = lambda e0, e1, x: (lambda t: t * t * (3 - 2 * t))(min(1.0, max(0.0, (x - e0) / (e1 - e0))))
-
+TEX = os.path.join(SRC,'textures')
 C.reset()
-root = C.empty('BackpackRoot', size=0.2)
+root=C.empty('BackpackRoot',size=.16)
+hinge=C.empty('LidPivot',(0,.121,.649),root,size=.046)
+CANVAS, LID, POCKET = '#42665c','#587d6d','#537665'
+EDGE, GUSSET, WOOL = '#284238','#35564d','#a15139'
+HIDE, TAN, SEAM, GOLD = '#8e4829','#b16a3b','#f5ce87','#eaba68'
+families=defaultdict(list)
+fabrics=defaultdict(list)
+front=Vector((0,-1,0))
 
 
-def tag(ob, hexcol, rough):
-    """Per-object look for the shared weathering bake (read by an Attribute node)."""
-    ob['cf_color'] = C.srgb(hexcol)
-    ob['cf_rough'] = rough
+def cloth(ob,colour,moving=False):
+    fabrics[(colour,moving)].append(ob)
     return ob
 
 
-# ------------------------------------------------------------------ main bag
-def body_deform(v):
-    x, y, z = v.x, v.y, v.z
-    t = min(1.0, max(0.0, (z - 0.02) / 0.74))
-    if z < 0.03:                                     # flat base resting on the ground
-        z = 0.03 - (0.03 - z) * 0.12
-    y *= 1 - 0.22 * t                                # tapers toward the top (back to front)
-    x *= 1 - 0.08 * t
-    if y < 0:                                        # the load settles low at the front
-        y -= 0.03 * math.sin(math.pi * min(1.0, t * 1.2)) * max(0.0, 1 - abs(x) / 0.2)
-    else:
-        y = min(y, 0.112 + (y - 0.112) * 0.3) if y > 0.112 else y   # flatter against the back panel
-    k = ss(0.70, 0.79, z)                            # drawcord collar gathered under the lid
-    x *= 1 - 0.16 * k
-    y *= 1 - 0.2 * k
-    r = Vector((x / 0.17, y / 0.125, 0))
-    r = r.normalized() if r.length > 1e-6 else Vector((1, 0, 0))
-    folds = (0.0055 * math.sin(2 * math.pi * z / 0.078 + 2.2 * math.sin(x * 12))
-             + 0.004 * math.sin(z * 23 + y * 17 + x * 9)) * ss(0.05, 0.12, z)
-    pinch = -0.01 * (math.exp(-((z - 0.32) / 0.022) ** 2) + math.exp(-((z - 0.56) / 0.022) ** 2)) * (abs(x) / 0.17) ** 2
-    d = folds + pinch
-    return Vector((x + r.x * d, y + r.y * d, z))
+def trim(ob,colour,family='Trim'):
+    # Attribute colours let the entire embroidery, thread and seams share one draw call.
+    layer=ob.data.color_attributes.new(name='Color',type='BYTE_COLOR',domain='POINT')
+    col=(*C.srgb(colour),1)
+    for vert in layer.data:
+        vert.color=col
+    families[family].append(ob)
+    return ob
 
 
-body = tag(C.superellipsoid('Body', (0.17, 0.125, 0.375), p=3.2, res=13, center=(0, 0, 0.395), deform=body_deform),
-           '#4b5034', 0.82)
-
-lid_pivot = C.empty('LidPivot', (0, 0.12, 0.78), root)        # hinge along the back top edge (for a future "open lid")
+def wire(points,width,col,family='Trim',sides=4):
+    return trim(C.curve_tube('Welt',points,width,sides=sides),col,family)
 
 
-def lid_deform(v):
-    x, y, z = v.x, v.y, v.z
-    if y < 0:
-        z -= 0.065 * ss(0.0, -0.17, y) ** 1.4                  # front edge drapes over the collar
-    if z > 0.80:
-        z += 0.014 * (1 - min(1.0, (x / 0.18) ** 2)) * (1 - min(1.0, (y / 0.15) ** 2))
-    z += 0.003 * math.sin(x * 41 + y * 23) + 0.002 * math.sin(y * 57 - x * 13)
-    return Vector((x, y, z))
+def strap(pts,width=.032,thick=.005,color=TAN,norm=None,taper=None):
+    normals = norm or [front]*len(pts)
+    return trim(C.strip('Hide',pts,normals,width,thick,taper=taper),color,'SaddleLeather')
 
 
-lid = tag(C.superellipsoid('Lid', (0.182, 0.152, 0.052), p=3.0, res=10, center=(0, -0.012, 0.80), deform=lid_deform),
-          '#474c34', 0.84)
-
-pocket = tag(C.superellipsoid('FrontPocket', (0.125, 0.04, 0.15), p=3.5, res=9, center=(0, -0.157, 0.36),
-                              deform=lambda v: Vector((v.x, v.y + 0.036 * (v.x / 0.125) ** 2
-                                                       + 0.003 * math.sin(v.z * 60 + v.x * 20), v.z))),
-             '#50553a', 0.82)
-side_pockets = []
-for s in (-1, 1):
-    side_pockets.append(tag(C.superellipsoid(f'SidePocket{"R" if s > 0 else "L"}', (0.034, 0.088, 0.11), p=3.0, res=7,
-                                             center=(s * 0.182, -0.005, 0.165),
-                                             deform=lambda v, s=s: Vector((v.x + s * 0.012 * ss(0.17, 0.27, v.z), v.y, v.z))),
-                            '#3f4230', 0.86))
-back = tag(C.superellipsoid('BackPanel', (0.15, 0.022, 0.29), p=4.5, res=10, center=(0, 0.137, 0.41),
-                            deform=lambda v: Vector((v.x, v.y - (0.008 * math.exp(-(v.x / 0.025) ** 2) if v.y > 0.137 else 0)
-                                                     + 0.018 * ((v.z - 0.41) / 0.29) ** 2, v.z))),
-           '#2c2e2a', 0.9)
-
-# harness: padded shoulder straps and hip-belt wings (padded strips)
-pads = []
-for s in (-1, 1):
-    pts = C.resample([(s * 0.06, 0.15, 0.70), (s * 0.095, 0.197, 0.62), (s * 0.12, 0.217, 0.48),
-                      (s * 0.13, 0.207, 0.33), (s * 0.125, 0.182, 0.2)], 18)
-    pads.append(tag(C.strip(f'ShoulderStrap{"R" if s > 0 else "L"}', pts, [(0, 1, 0)] * len(pts), 0.064, 0.015,
-                            taper=lambda u: 1.0 - 0.35 * u), '#2a2c28', 0.88))
-    wing = C.resample([(s * 0.13, 0.15, 0.17), (s * 0.192, 0.1, 0.15), (s * 0.212, 0.0, 0.12),
-                       (s * 0.205, -0.08, 0.07), (s * 0.19, -0.13, 0.03)], 16)
-    nrm = [Vector((p.x, p.y * 0.6, 0.15)).normalized() for p in wing]
-    pads.append(tag(C.strip(f'HipWing{"R" if s > 0 else "L"}', wing, nrm, 0.085, 0.017,
-                            taper=lambda u: 1.0 - 0.4 * u), '#2a2c28', 0.88))
-
-# rolled closed-cell foam mat strapped across the front base
-surf_front = C.Surface([body, pocket])
-front_y = surf_front.hit((0, -1.0, 0.1), (0, 1, 0))[0].y
-MAT_R, MAT_L = 0.072, 0.5
-mat_c = Vector((0, front_y - MAT_R + 0.01, MAT_R + 0.002))
-mv, mf = [], []
-RS, RL = 18, 14
-for j in range(RL + 1):
-    xx = (j / RL - 0.5) * MAT_L
-    for i in range(RS):
-        a = 2 * math.pi * i / RS
-        r = MAT_R * (1 + 0.025 * math.sin(a * 3 + xx * 20)) * (0.97 if j in (0, RL) else 1)
-        mv.append((xx, mat_c.y + math.cos(a) * r, mat_c.z + math.sin(a) * r * 0.95))
-for j in range(RL):
-    for i in range(RS):
-        a0, a1 = j * RS + i, j * RS + (i + 1) % RS
-        mf.append((a0, a1, a1 + RS, a0 + RS))
-mf.append(tuple(reversed(range(RS))))
-mf.append(tuple(range(RL * RS, RL * RS + RS)))
-foam = tag(C.mesh_object('FoamMat', mv, mf), '#43626a', 0.93)
-
-fabric = [body, lid, pocket, *side_pockets, back, *pads, foam]
-
-# ------------------------------------------------------------------ webbing, hardware, cord, stitching
-surf = C.Surface([body, pocket, lid])
-straps, plastic, metal, cords, stitches = [], [], [], [], []
+def stud(x,y,z,r=.008):
+    shape = [(x,y+.004,z),(x,y-.002,z),(x,y-.005,z)]
+    trim(C.sweep('Snap',shape,[r,r,.58*r],sides=8,cap_start=False,cap_end=True),GOLD,'Hardware')
 
 
-def front_hit(x, z):
-    return surf.hit((x, -1.0, z), (0, 1, 0))
+def buckle(x,y,z,w=.043,h=.040):
+    a,b=w/2,h/2
+    ring=[(x+u,y,z+v) for u,v in [(-a,-b+.005),(-a+.005,-b),(a-.005,-b),(a,-b+.005),
+        (a,b-.005),(a-.005,b),(-a+.005,b),(-a,b-.005),(-a,-b+.005)]]
+    wire(ring,.0033,GOLD,'Hardware',6)
+    wire([(x-a,y,z),(x+a,y,z)],.0026,'#be8743','Hardware')
+    wire([(x,y,z),(x,y-.003,z-b-.002)],.0024,GOLD,'Hardware')
 
 
-for sx in (-0.138, 0.138):                                 # front compression / lid straps (along the pocket edges)
-    lower = [front_hit(sx, z)[0] for z in [0.08 + i * 0.04 for i in range(15)]]
-    lower = [p for p in lower if p is not None]
-    over = [surf.hit((sx, y, 1.2), (0, 0, -1))[0] for y in [-0.17 + i * 0.03 for i in range(8)]]
-    over = [p for p in over if p is not None]
-    straps.append(C.surface_strip(f'LidStrap{"R" if sx > 0 else "L"}', surf, lower + over, 0.022, 0.003, n=44,
-                                  uv_tile=0.04))
-    loc, nrm = front_hit(sx, 0.63)
-    plastic.append(C.rounded_box('LidBuckle', (0.034, 0.05, 0.009), loc + nrm * 0.006, nrm, (0, 0, 1)))
-    loc, nrm = front_hit(sx, 0.14)
-    plastic.append(C.rounded_box('LadderLock', (0.03, 0.02, 0.006), loc + nrm * 0.005, nrm, (0, 0, 1)))
-    # loose strap tail hanging below the ladder lock
-    tail = [loc + nrm * 0.006 + Vector((0, -0.004 * k, -0.02 * k)) for k in range(4)]
-    straps.append(C.strip('StrapTail', tail, [nrm] * 4, 0.02, 0.0025, uv_tile=0.04))
-
-for s in (-1, 1):                                          # side compression straps
-    for z in (0.32, 0.56):
-        pts = [surf.hit((s * 0.6, y, z), (-s, 0, 0))[0] for y in [-0.13 + i * 0.032 for i in range(8)]]
-        pts = [p for p in pts if p is not None]
-        straps.append(C.surface_strip('SideStrap', surf, pts, 0.02, 0.003, n=24, uv_tile=0.04))
-        loc, nrm = surf.hit((s * 0.6, -0.09, z), (-s, 0, 0))
-        plastic.append(C.rounded_box('SideLadderLock', (0.028, 0.02, 0.006), loc + nrm * 0.005, nrm, (0, 1, 0)))
-    # elastic band around the side pocket mouth
-    rim = [(s * 0.182 + s * 0.012 + math.cos(a) * 0.036, -0.005 + math.sin(a) * 0.087, 0.268)
-           for a in [2 * math.pi * k / 24 for k in range(25)]]
-    straps.append(C.curve_tube('PocketElastic', rim, 0.0055, sides=6))
-
-# sternum strap + buckle, shoulder-strap lower webbing + ladder locks, hip buckles lying on the ground
-straps.append(C.strip('Sternum', C.resample([(-0.125, 0.226, 0.5), (0, 0.232, 0.5), (0.125, 0.226, 0.5)], 10),
-                      [(0, 1, 0)] * 10, 0.018, 0.003, uv_tile=0.04))
-plastic.append(C.rounded_box('SternumBuckle', (0.05, 0.03, 0.009), (0, 0.236, 0.5), (0, 1, 0), (1, 0, 0)))
-for s in (-1, 1):
-    a, b = Vector((s * 0.125, 0.183, 0.2)), Vector((s * 0.16, 0.118, 0.075))
-    straps.append(C.strip('ShoulderWebbing', C.resample([a, (a + b) / 2 + Vector((0, 0.01, 0)), b], 8),
-                          [Vector((s * 0.4, 1, 0)).normalized()] * 8, 0.022, 0.003, uv_tile=0.04))
-    plastic.append(C.rounded_box('ShoulderLadder', (0.03, 0.022, 0.006), a + Vector((0, 0.006, -0.012)),
-                                 (s * 0.3, 1, 0), (0, 0, 1)))
-    end = Vector((s * 0.19, -0.13, 0.03))
-    web = [end, end + Vector((-s * 0.01, -0.05, -0.02)), end + Vector((-s * 0.02, -0.09, -0.026))]
-    straps.append(C.strip('HipWebbing', C.resample(web, 6), [(0, 0, 1)] * 6, 0.024, 0.003, uv_tile=0.04))
-    plastic.append(C.rounded_box('HipBuckle', (0.04, 0.056, 0.011), end + Vector((-s * 0.02, -0.11, -0.022)),
-                                 (0, 0, 1), (0, -1, 0)))
-# haul loop on top of the back panel
-straps.append(C.strip('HaulLoop', C.resample([(-0.045, 0.142, 0.72), (-0.03, 0.16, 0.765), (0.03, 0.16, 0.765),
-                                              (0.045, 0.142, 0.72)], 12), [(0, 1, 0)] * 12, 0.022, 0.004, uv_tile=0.04))
-C.empty('HandleSocketL', (-0.045, 0.142, 0.72), root)
-C.empty('HandleSocketR', (0.045, 0.142, 0.72), root)
-
-# foam-mat straps: two loops around the roll
-for sx in (-0.15, 0.15):
-    loop = [(sx, mat_c.y + math.cos(a) * (MAT_R + 0.003), mat_c.z + math.sin(a) * (MAT_R + 0.003) * 0.95)
-            for a in [2 * math.pi * k / 20 for k in range(21)]]
-    straps.append(C.strip('MatStrap', loop, [(0, math.cos(2 * math.pi * k / 20), math.sin(2 * math.pi * k / 20))
-                                              for k in range(21)], 0.02, 0.0025, uv_tile=0.04))
-
-# front pocket: zipper along the top, bungee X, stitched perimeter
-zp = [front_hit(x, 0.47)[0] for x in [-0.105 + i * 0.015 for i in range(15)]]
-straps.append(C.surface_strip('PocketZip', surf, zp, 0.011, 0.0025, n=30, uv_tile=0.04))
-loc, nrm = front_hit(0.055, 0.47)
-plastic.append(C.rounded_box('ZipSlider', (0.016, 0.022, 0.007), loc + nrm * 0.005, nrm, (1, 0, 0)))
-metal.append(C.rounded_box('ZipPull', (0.008, 0.028, 0.003), loc + nrm * 0.008 + Vector((0, 0, -0.022)), nrm, (0, 0, 1)))
-hooks = {}
-for hx in (-0.095, 0.095):
-    for hz in (0.44, 0.27):
-        l, n = front_hit(hx, hz)
-        hooks[(hx, hz)] = (l, n)
-        plastic.append(C.rounded_box('CordHook', (0.016, 0.014, 0.008), l + n * 0.004, n, (0, 0, 1)))
+def stitch(x,y,z,count,step=.013):
+    verts,faces=[],[]
+    for i in range(count):
+        k=z+i*step
+        f=len(verts)
+        verts.extend([(x+dx,y,k+dz) for dx,dz in [(-.00083,0),(.00083,0),(.00083,.0065),(-.00083,.0065)]])
+        faces.append((f,f+1,f+2,f+3))
+    trim(C.mesh_object('Saddle stitch',verts,faces,smooth=False),SEAM)
 
 
-def cord(a, b):
-    la, na = hooks[a]
-    lb, nb = hooks[b]
-    mid = (la + lb) / 2
-    lm, nm = surf.nearest(mid)
-    return C.curve_tube('Bungee', [la + na * 0.008, lm + nm * 0.011, lb + nb * 0.008], 0.0028, sides=6)
+def fold(v):
+    x,y,z=v
+    w=(z-.39)/.39
+    d=.005*sin(47*z+8*x+3*y)+.004*sin(27*z-11*x)+.0025*cos(72*z+17*x)
+    return Vector((x*(1+.065*w+d*2),y*(1+.12*w)+d,z+.003*sin(26*x+11*y)))
 
 
-cords += [cord((-0.095, 0.44), (0.095, 0.27)), cord((0.095, 0.44), (-0.095, 0.27)), cord((-0.095, 0.44), (0.095, 0.44))]
+cloth(C.superellipsoid('Canvas',(.19,.149,.386),p=3.35,res=10,center=(0,0,.401),deform=fold),CANVAS)
+cloth(C.superellipsoid('Heel',(.18,.142,.084),p=4,res=5,center=(0,0,.092)),EDGE)
+cloth(C.superellipsoid('Back',(.16,.038,.30),p=4,res=5,center=(0,.137,.404)),GUSSET)
 
-outline = []
-for k in range(41):                                        # rounded-rectangle outline inset on the pocket face
-    a = 2 * math.pi * k / 40
-    cx, cz = math.cos(a), math.sin(a)
-    px = 0.108 * math.copysign(abs(cx) ** 0.4, cx)
-    pz = 0.36 + 0.132 * math.copysign(abs(cz) ** 0.4, cz)
-    h = front_hit(px, pz)[0]
-    if h is not None:
-        outline.append(h)
-stitches.append(C.dashes('PocketStitch', surf, outline))
-lid_edge = [front_hit(x, 0.745)[0] for x in [-0.16 + i * 0.02 for i in range(17)]]
-stitches.append(C.dashes('LidStitch', surf, [p for p in lid_edge if p is not None]))
-for pad in pads[::2]:                                      # edge stitching on the shoulder straps
-    ps = C.Surface([pad])
-    me = pad.data
-    n = len(me.vertices) // 4
-    for e0, e1 in ((3, 2), (2, 3)):
-        line = [(me.vertices[4 * k + e0].co * 0.8 + me.vertices[4 * k + e1].co * 0.2) for k in range(1, n - 1)]
-        stitches.append(C.dashes('StrapStitch', ps, line, lift=0.0012))
+# Rolled lip on the cover and both bellows pockets. Broad top surface curves into
+# the vertical face with the hem following the turned corners.
+def flap(cx, path, half, color, moving=False):
+    run=C.catmull([(cx,y,z) for y,z in path],2)
+    normals=[]
+    for j,p in enumerate(run):
+        t=Vector(run[min(len(run)-1,j+1)])-Vector(run[max(0,j-1)])
+        normals.append(Vector((0,t.z,-t.y)).normalized())
+    def taper(t):
+        return 1-.093*max(0,(t-.84)/.16)**2-.095*max(0,1-t/.2)
+    thickness=.018 if moving else .012
+    sheet=C.strip('Cover',run,normals,half*2,thickness,taper=taper)
+    for v in sheet.data.vertices:
+        v.co.z -= .0035*abs((v.co.x-cx)/half)**2
+    cloth(sheet,color,moving)
+    left=[Vector(p)+n*(thickness*.32)+Vector((-half*taper(i/(len(run)-1)),0,-.003))
+          for i,(p,n) in enumerate(zip(run,normals))]
+    right=[Vector((2*cx-v.x,v.y,v.z)) for v in left]
+    welt=left+list(reversed(right))
+    cloth(C.curve_tube('Hem',welt,.0042 if moving else .003,sides=6),EDGE,moving)
+    return run,normals
 
-# ------------------------------------------------------------------ materials, bake, assemble
-weave = C.weave_normal('pack_weave_normal', TEX, period=6, strength=1.4)
-twill = C.weave_normal('pack_webbing_normal', TEX, size=256, period=4, strength=1.8, kind='twill', seed=3)
-C.unwrap_uv1(fabric, uv0_tile=0.08)
-base_p, orm_p = C.bake_weathering(fabric, 'pack_fabric', TEX, size=1024, dirt_height=0.14, fade=0.25,
-                                  edge_wear=0.3, soot_front=0.08, ao_distance=0.12, seed=2.0)
-M_FABRIC = C.baked_material('PackFabric', base_p, orm_p, weave, 0.45)
-M_WEB = C.pbr('Webbing', C.srgb('#26271f'), 0.86, normal_img=twill, normal_strength=0.6)
-M_PLASTIC = C.pbr('HardwarePlastic', C.srgb('#161616'), 0.5)
-M_METAL = C.pbr('HardwareMetal', C.srgb('#7d7b74'), 0.4, metal=1.0)
-M_THREAD = C.pbr('Thread', C.srgb('#857f69'), 0.9)
-M_CORD = C.pbr('Cord', C.srgb('#1d2320'), 0.75)
 
-for o in fabric:
-    C.set_material(o, M_FABRIC)
-lid_obj = lid
-pack = C.join([body, pocket, *side_pockets, back, *pads, foam], 'PackBody')
-pack.parent = root
+cover,normals=flap(0,[(.121,.649),(.155,.735),(.113,.79),(.006,.814),(-.105,.8),
+                     (-.171,.755),(-.177,.686),(-.175,.619),(-.171,.593)],.209,LID,True)
+
+for s in (-1,1):
+    x=.092*s
+    cloth(C.superellipsoid('Bellows',(.0865,.056,.122),p=4.2,res=6,center=(x,-.181,.321)),POCKET)
+    flap(x,[(-.145,.40),(-.17,.446),(-.216,.446),(-.24,.42),(-.241,.382)],.086,LID)
+    rim=[(x+u,-.223,z) for u,z in [(-.075,.414),(-.075,.244),(-.07,.23),(-.054,.22),(.05,.22),(.069,.228),(.075,.247),(.075,.414)]]
+    wire(rim,.0031,EDGE)
+    strap([(x,-.241,.417),(x,-.249,.389),(x,-.242,.36),(x,-.242,.324),(x,-.242,.314)],
+          width=.036,thick=.006,color=HIDE,taper=lambda t:1-.76*max(0,4*t-3))
+    for k in (-1,1):
+        stitch(x+.013*k,-.2458,.327,3)
+    stud(x,-.246,.347,.010)
+    # Long load straps, punched tongues, keepers and tensioning buckles.
+    x=.108*s
+    path=[Vector(p)+n*.014+Vector((x,0,0)) for p,n in zip(cover,normals)]
+    path += [Vector((x,-.182,z)) for z in (.57,.533,.496,.476,.463)]
+    strap(path,norm=normals+[front]*5,taper=lambda t:1-.82*max(0,(t-.95)/.05))
+    strap([(x,-.149,.576),(x,-.175,.539),(x,-.164,.478),(x,-.152,.448)],.042,color=HIDE)
+    for k in (-1,1):
+        stitch(x+.012*k,-.1856,.481,7)
+    for z in (.489,.506,.523,.54):
+        trim(C.sweep('Punch',[(x,-.184,z),(x,-.1858,z)],[.0026,.0026],7,cap_start=False,cap_end=True),'#381d13')
+    buckle(x,-.19,.556)
+    strap([(x-.021,-.181,.58),(x-.018,-.192,.58),(x+.018,-.192,.58),(x+.021,-.181,.58)],
+          .012,.004,HIDE)
+    # Collared map and bottle sleeves.
+    x=.211*s
+    cloth(C.superellipsoid('Gusset',(.065,.081,.128),p=3.7,res=5,center=(x,.002,.257)),GUSSET)
+    for z,r,h,color in [(.354,.065,.031,HIDE),(.368,.0655,.005,TAN),(.235,.064,.010,EDGE)]:
+        loop=[(x+r*cos(tau*j/16),.081*sin(tau*j/16),z) for j in range(17)]
+        strap(loop,h,.004,color,[(cos(tau*j/16),sin(tau*j/16),0) for j in range(17)])
+    stud(x,-.084,.352)
+    # Shoulder pads and hip belt.
+    pad=C.catmull([(.07*s,.143,.694),(.106*s,.206,.663),(.117*s,.237,.577),(.114*s,.219,.426),
+                   (.11*s,.208,.331),(.134*s,.17,.235)],3)
+    cloth(C.strip('Harness',pad,[(0,1,.25)]*len(pad),.069,.028,taper=lambda t:1-.48*t),GUSSET)
+    strap([(q[0],q[1]+.018,q[2]) for q in pad],.025,.004,HIDE,[(0,1,.25)]*len(pad))
+    buckle(.11*s,.235,.363,.038,.033)
+    cloth(C.superellipsoid('Waist',(.102,.038,.063),p=3.3,res=4,center=(.124*s,.146,.192)),EDGE)
+    for z in (.53,.568):
+        strap([(.16*s,-.101,z),(.197*s,-.064,z),(.207*s,.003,z),(.194*s,.09,z),(.153*s,.124,z)],
+              .024,.005,HIDE,[(s,0,0)]*5)
+    C.empty('HandleSocketR' if s>0 else 'HandleSocketL',(.065*s,.097,.804),root,size=.016)
+
+handle=C.catmull([(-.068,.094,.782),(-.063,.094,.827),(-.039,.094,.859),
+                  (.037,.094,.859),(.063,.094,.827),(.068,.094,.782)],3)
+strap(handle,.021,.01,HIDE)
+for s in (-1,1):
+    stud(.067*s,.085,.809,.007)
+
+# Enamel canteen in the right-hand pocket and a loosely rolled map opposite it.
+def flask(label,profile,col,family='Hardware'):
+    trim(C.lathe(label,profile,18,loc=(.223,0,0)),col,family)
+
+
+flask('Canteen',[(.046,.331),(.052,.398),(.052,.471),(.047,.496),(.038,.511),(.025,.516),(.024,.532)],'#b5c2bd')
+flask('Enamel',[(.0525,.383),(.053,.471)],'#257477','Trim')
+for z in (.393,.461,.48,.522):
+    r=.054 if z<.48 else .053 if z==.48 else .029
+    flask('Bead',[(.95*r,z-.005),(r,z-.002),(r,z+.003),(.95*r,z+.005)],'#e9d6ae')
+flask('Cap',[(.025,.526),(.03,.529),(.03,.549),(.026,.553),(0,.553)],'#94683b')
+wire([(.223+.019*cos(tau*i/16),0,.559+.023*sin(tau*i/16)) for i in range(17)],.0033,GOLD,'Hardware',6)
+loc=Matrix.Translation((-.214,.005,.35)) @ Matrix.Rotation(-.161,4,'Y')
+roll=C.lathe('Map',[(.045,-.013),(.045,.221),(.043,.223),(.041,.221),(.041,.190),(.033,.19),
+                     (.033,.235),(.029,.235),(.029,.19),(.022,.19),(.022,.232),(.018,.232),(.018,.154)],18)
+roll.data.transform(loc)
+trim(roll,'#ddba79')
+for z,w,c in [(.134,.021,HIDE),(.195,.004,'#a47543')]:
+    band=C.lathe('Tie',[(.046,z-w/2),(.047,z+w/2)],18)
+    band.data.transform(loc)
+    trim(band,c,'SaddleLeather')
+# Striped wool blanket slung under the front pockets. Tightly coiled ends are
+# modelled in relief and remain visible at grazing angles.
+def blanket_section(profile,c):
+    ob=C.lathe('Wool',profile,24)
+    ob.data.transform(Matrix.Translation((0,-.19,.09445)) @ Matrix.Rotation(pi/2,4,'Y'))
+    cloth(ob,c)
+
+
+blanket_section([(0,-.27),(.075,-.27),(.087,-.273),(.093,-.264),(.094,-.18),(.092,-.138),
+                 (.094,-.085),(.094,.085),(.092,.138),(.094,.18),(.093,.264),(.087,.273),(.075,.27),(0,.27)],WOOL)
+for s in (-1,1):
+    for xx,w,c in [(.187,.003,'#e7c596'),(.201,.010,'#f2ce99'),(.216,.004,'#efd599'),(.25,.006,'#713323')]:
+        x=s*xx
+        blanket_section([(.0948,x-w/2),(.0948,x+w/2)],c)
+    spiral=[(.272*s,-.19+(.003+.078*i/72)*cos(4.25*tau*i/72),.09445+(.003+.078*i/72)*sin(4.25*tau*i/72)) for i in range(73)]
+    wire(spiral,.0038,'#743125')
+    wire([(x+s*.002,y,z+.002) for x,y,z in spiral],.0012,'#d68857')
+    a=[j*tau/24 for j in range(25)]
+    strap([(.141*s,-.19-.095*cos(t),.09445+.095*sin(t)) for t in a],
+          .031,.005,HIDE,[(0,-cos(t),sin(t)) for t in a])
+    buckle(.141*s,-.289,.109,.041,.033)
+    strap([(.141*s,-.13,.218),(.141*s,-.182,.184),(.141*s,-.201,.19)],.031,.005,HIDE)
+    stud(.141*s,-.288,.069,.005)
+
+# The layered alpine patch uses thin coloured faces instead of a floating decal.
+def motif(points,depth,col):
+    verts=[(x*.001,-.188-depth*.00055,.682+z*.001) for x,z in points]
+    trim(C.mesh_object('Badge',verts,[tuple(range(len(verts)))],smooth=False),col)
+
+
+border=[(-52,35),(-52,-10),(-36,-32),(0,-51),(36,-32),(52,-10),(52,35),(0,52)]
+motif(border,1,'#14352f')
+outline=[(.001*x,-.1895,.682+.001*z) for x,z in border+[border[0]]]
+wire(outline,.0035,'#d8a962','Trim',6)
+motif([(16+13*cos(tau*i/16),15+13*sin(tau*i/16)) for i in range(16)],4,'#f89a46')
+motif([(-42,-14),(-11,24),(20,-14)],5,'#d0c595')
+motif([(-24,8),(-11,24),(3,7),(-5,11),(-10,6),(-17,12)],6,'#fff0cc')
+motif([(-6,-15),(21,11),(42,-15)],7,'#76a593')
+motif([(9,-1),(21,11),(32,-2),(21,2),(18,-2)],8,'#fff0d4')
+motif([(-27,-21),(24,-21),(0,-34)],7,'#d7964c')
+
+C.merge_flat_panels(4)
+soft=[]
+for (color,moving),items in fabrics.items():
+    ob=C.join(items,items[0].name)
+    ob['cf_color']=C.srgb(color)
+    ob['cf_rough']=.895
+    ob['moving']=moving
+    soft.append(ob)
+C.unwrap_uv1(soft,uv0_tile=.074,margin=.0038)
+base,orm=C.bake_weathering(soft,'pack_fabric',TEX,size=1024,dirt_height=.119,fade=.2,
+    edge_wear=.39,ao_distance=.04,stains=.22,seed=47)
+weave=C.weave_normal('pack_weave_normal',TEX,period=6,strength=1.45)
+fabric=C.baked_material('PackFabric',base,orm,weave,.64)
 bpy.context.view_layer.update()
-lid_obj.parent = lid_pivot
-lid_obj.matrix_parent_inverse = lid_pivot.matrix_world.inverted()
-for o in straps:
-    C.set_material(o, M_WEB)
-C.join(straps, 'Straps').parent = root
-for o in plastic:
-    C.set_material(o, M_PLASTIC)
-for o in metal:
-    C.set_material(o, M_METAL)
-hw = C.join(plastic + metal, 'Hardware')
-hw.parent = root
-for o in cords:
-    C.set_material(o, M_CORD)
-bungee = C.join(cords, 'Bungee')
-bungee.parent = root
-bungee['noCastShadow'] = True
-for o in stitches:
-    C.set_material(o, M_THREAD)
-st = C.join(stitches, 'Stitching')
-st.parent = root
-st['noCastShadow'] = True
-for o in bpy.context.scene.objects:           # anything left unparented goes under the root
-    if o is not root and o.parent is None:
-        o.parent = root
-
+panels={which:[o for o in soft if bool(o.get("moving"))==which] for which in (True,False)}
+for moving,name,parent in [(False,'PackBody',root),(True,'Lid',hinge)]:
+    things=panels[moving]
+    for item in things:
+        C.set_material(item,fabric)
+    ob=C.join(things,name)
+    ob.parent=parent
+    ob.matrix_parent_inverse=parent.matrix_world.inverted()
+for name,rough,metal in [('SaddleLeather',.69,0),('Hardware',.38,.58),('Trim',.86,0)]:
+    material=C.pbr(name,(1,1,1),rough,metal,cull=False)
+    tree=material.node_tree
+    vc=tree.nodes.new('ShaderNodeVertexColor')
+    vc.layer_name='Color'
+    tree.links.new(vc.outputs['Color'],tree.nodes['Principled BSDF'].inputs['Base Color'])
+    ob=C.join(families[name],name)
+    C.set_material(ob,material)
+    ob.parent=root
+    if name=='Trim':
+        ob['noCastShadow']=True
 print(f'[backpack] triangles: {C.triangle_count()}')
-print(f'[backpack] exported {OUT_GLB} ({C.export_glb(OUT_GLB) / 1024:.0f} KB)')
-print(f'[backpack] saved .blend ({C.save_blend(os.path.join(SRC, "backpack.blend")) / 1024:.0f} KB)')
-if PREVIEW:
-    C.preview(os.path.join(SRC, 'preview.png'), (0.95, -1.35, 0.85), (0, 0.0, 0.4), key_loc=(0.5, -1.6, 0.6))
-    print('[backpack] preview rendered')
+print(f'[backpack] exported {OUT_GLB} ({C.export_glb(OUT_GLB,tangents=True) / 1024:.0f} KB)')
+print(f'[backpack] saved .blend ({C.save_blend(os.path.join(SRC,"backpack.blend")) / 1024:.0f} KB)')
+if '--preview' in sys.argv:
+    C.preview(os.path.join(SRC,'preview.png'),(.72,-1.72,.91),(0,-.04,.42),key_loc=(-.4,-1.3,1.75),size=(750,900),samples=30)
