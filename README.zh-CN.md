@@ -199,46 +199,15 @@ blender --background --python tools/blender/build_mug.py       # mug.glb
 
 ---
 
-## Blender 模型互通（程序化模型）
+## 画质与加载
 
-场景中的模型可以导出为 **glTF 2.0（.glb）**，在 Blender 中直接打开、微调，再放回页面替换程序化模型。
+右上角设置中的**画质**默认为**自动**，旁边显示当前档位。持续掉帧时会降低渲染分辨率和阴影刷新频率，画面稳定后逐级恢复。也可以手动选择**流畅**、**均衡**或**高清**。
 
-### 1. 导出
+进入营地时先显示篝火、帐篷和道具。随后分批生成背景林、远山和礁岛，优先处理当前场景。石材等高清贴图在后台加载。月亮可见时才下载月面贴图。某个营地模型下载超时会启用对应的程序化模型。
 
-右上角参数面板底部 **「Blender 模型」**：选择目标 → 点击 **导出 .glb**，浏览器下载 `<名称>.glb`。
+### 自定义树木和远景
 
-| 目标 | 内容 | 可覆盖回页面 |
-|---|---|---|
-| 整个场景（当前） | 当前森林/海边环境 + 营地 + 火堆 + 灯光 + 相机 | — |
-| 地形 | 当前场景的地面网格 | — |
-| 远山（森林） / 海岸丘陵与礁岛 | 远景山体 + 林带剪影 | ✓ |
-| 云杉 / 松树 / 棕榈 | 单棵树模板（树根在原点，高约 7~9 m） | ✓ 替换该树种的全部树 |
-| 帐篷 / 折叠椅 / 背包 / 提灯 / 柴垛 / 劈柴桩与斧头 / 搪瓷杯 | 当前场景中的模型（已是正式 GLB 资产） | —（直接编辑 `assets/source/<名称>/<名称>.blend`） |
-| 火堆（石圈与木柴） | 石块、木柴、炭块 | —（木柴有坍塌动画） |
-
-`assets/models/procedural/` 中已附带 5 个可覆盖模型（远山、海岸、云杉、松树、棕榈）的 .glb，可直接用 Blender 打开。
-
-### 2. 在 Blender 中打开
-
-`文件 ▸ 导入 ▸ glTF 2.0 (.glb/.gltf)`。单位为米，Y-up 会自动转换为 Blender 的 Z-up，材质为 Principled BSDF。导出时已做以下处理：
-
-- 火焰粒子、星空、月亮、碎光等运行时特效不导出
-- 实例化对象（背景林、碎石等）导出为**关联复制**，编辑一个全部同步
-- 凹凸贴图转换为法线贴图；法线贴图绿通道已按 glTF 约定校正
-- 树木/山体使用**顶点色**表达明暗层次（材质中的 Color Attribute 节点）
-- 对象、材质均有可读名称（如 `Tree_spruce_03 › Spruce › Foliage`、`TentFabric`）
-
-### 3. 微调后放回页面
-
-1. 在 Blender 中 `文件 ▸ 导出 ▸ glTF 2.0`，格式选 **glTF Binary (.glb)**，以**同名**保存到 `assets/models/procedural/`（如 `pine.glb`）
-2. 编辑 `assets/models/procedural/models.json`，把对应项改为 `true`（也可以写成文件名，如 `"pine": "pine_v2.glb"`）
-3. 刷新页面（需通过 HTTP 服务打开）。浏览器控制台会打印 `[models] pine ← assets/models/procedural/pine.glb`
-
-注意事项：
-
-- **保持根对象在原点、不要移动整体位置**：摆放位置与朝向由页面决定，模型文件只描述模型本身
-- 导出时勾选 `Include ▸ Custom Properties`，可保留 `noCastShadow` 等阴影标记
-- 灯光强度单位与 Blender 不同，若导入整个场景后灯光过暗/过亮，可在导入选项的 `Lighting Mode` 中调整
+`assets/models/procedural/` 包含远山、海岸、云杉、松树和棕榈的 GLB 文件。在该目录的 `models.json` 中，将 `use` 下对应项改为 `true` 或指定文件名（例如 `"pine": "pine_v2.glb"`），通过 HTTP 刷新页面即可。请保留模型根节点在原点，摆放由场景控制。
 
 ---
 
@@ -256,7 +225,7 @@ Campfire/
 ├── assets/
 │   ├── textures/
 │   ├── models/          # 正式 .glb 资产（全部营地道具 …）
-│   │   └── procedural/  # 程序化模型导出 + models.json（覆盖开关）
+│   │   └── procedural/  # 树木和远景的替换模型及配置
 │   └── source/          # 资产源文件 .blend
 ├── scripts/
 └── .claude/

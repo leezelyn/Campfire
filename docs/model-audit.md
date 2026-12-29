@@ -43,7 +43,7 @@
 - 组原点贴地（y = 0，营地 r < 4.5 m 为平地），`faceIn` 时旋转使 **+Z 朝向火堆**；
 - `applyPropShadows()` 统一设置投影（`userData.noCastShadow` / `noCastShadowTree` 可排除）；
 - 组被收入 `campProps`，「收拾物品」只切换 `group.visible`，不销毁；
-- `PROP_GROUPS[key]` 供 Blender 导出/覆盖查找。
+- `PROP_GROUPS[key]` 供场景按名称查找营地道具。
 
 ### 1.1 帐篷 Tent — `makeTent()`
 
@@ -182,7 +182,7 @@
 4. **Three.js 侧尺寸补救**：提灯 `scale 0.58`、水壶 `scale 0.14 + rotation π`。新标准要求在 Blender 内做对尺寸和朝向。
 5. **阴影**：`applyPropShadows()` 统一开关；细杆、玻璃、缝线不投影，避免低分辨率点光阴影出现硬条纹。
 6. **收拾物品**：只改 `visible`，GLB 实例必须挂在原来的道具组（或替换为同一引用）下。
-7. **导出/覆盖（v1 功能）**：`PROP_GROUPS[key]`、`EXPORT_TARGETS`、`assets/models/procedural/models.json` 依赖道具组存在。
+7. **道具引用**。更换模型时须保留 `PROP_GROUPS[key]` 对应的引用，供视角切换和交互使用。
 
 ---
 

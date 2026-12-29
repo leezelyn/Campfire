@@ -28,7 +28,7 @@ Campfire/
 │   ├── chopping.glb              # Stage 5b ✔（ChopStumpRoot / AxeRoot / ChopLogRoot / ChopHalfRoot）
 │   ├── woodpile.glb              # Stage 5b ✔
 │   ├── mug.glb                   # Stage 5b ✔
-│   └── procedural/               # v1 的"程序模型导出"（供 Blender 参考/覆盖，不是正式资产）
+│   └── procedural/               # 可选的树木与远景替换模型及 models.json
 │       ├── models.json           # 覆盖开关
 │       └── *.glb
 ├── assets/source/                # 资产源文件（.blend），供继续在 Blender 中修改
@@ -217,7 +217,7 @@ const tent = await createTentInstance(assets); // 失败时抛错 → 回退程�
 - 包体/顶袋/侧袋用超椭球 + 形变做"装满东西"的软体轮廓；压缩带、顶袋带用 BVH 投影贴合包面（不再是悬空方条）。
 - 椅子为 X 型交叉腿 + 扶手的露营折叠椅；座/背布为有下垂量的吊床式网格，双面渲染（`cull=False`），管套、包边、杯托独立建模。
 - 颜色在篝火暖光下校准：椅布去饱和的铁锈红 `#6b3a2f`，背包橄榄绿 `#4b5034`（初版在火光中过饱和 / 发白，已调暗）。
-- 场景端仅把 `makeChair()` / `makeBackpack()` 换成 `assetOrFallback('chair' | 'backpack', …)`；摆放、阴影、导出逻辑不变，GLB 缺失时自动回退到程序化模型。
+- 场景端仅把 `makeChair()` / `makeBackpack()` 换成 `assetOrFallback('chair' | 'backpack', …)`；摆放和阴影逻辑不变，GLB 缺失时自动回退到程序化模型。
 
 ## 7.3 Stage 3 实测（lantern.glb）
 

@@ -15,10 +15,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MODEL_REGISTRY, findNode, resolveContract } from './ModelRegistry.js';
 
 export class AssetManager {
-  constructor({ renderer = null, registry = MODEL_REGISTRY, baseUrl = '' } = {}) {
+  constructor({ renderer = null, registry = MODEL_REGISTRY, baseUrl = '', modelIdleMs = 0 } = {}) {
     this.renderer = renderer;
     this.registry = registry;
     this.baseUrl = baseUrl;
+    this.modelIdleMs = modelIdleMs;
     this.loader = new GLTFLoader();
     this._gltf = new Map();       // url → Promise<gltf>
     this._templates = new Map();  // key → Promise<template>
@@ -30,10 +31,52 @@ export class AssetManager {
     return !!this.registry[key]?.ready;
   }
 
-  loadGLTF(url) {
+  loadGLTF(url, idleMs = 0) {
     const full = this.baseUrl + url;
-    if (!this._gltf.has(full)) this._gltf.set(full, this.loader.loadAsync(full));
+    if (!this._gltf.has(full)) {
+      this._gltf.set(full, idleMs ? this._fetchModel(full, idleMs) : this.loader.loadAsync(full));
+    }
     return this._gltf.get(full);
+  }
+
+  // 同一个 GLB 的多个部件共享一次请求。只取消长时间没有进展的文件。
+  async _fetchModel(url, idleMs) {
+    const controller = new AbortController();
+    let timer;
+    const progress = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), idleMs);
+    };
+    let bytes;
+    try {
+      progress();
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) throw new Error(`[assets] ${url}: HTTP ${response.status}`);
+      progress();
+      const reader = response.body?.getReader();
+      if (reader) {
+        const chunks = [];
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          progress();
+        }
+        bytes = await new Blob(chunks).arrayBuffer();
+      } else {
+        bytes = await response.arrayBuffer();
+      }
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error(`[assets] ${url}: no download progress for ${idleMs / 1000}s`);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+    // 静态站点的重写规则有时会为缺失文件返回 HTTP 200 的首页。
+    if (bytes.byteLength < 12 || new DataView(bytes).getUint32(0, true) !== 0x46546c67) {
+      throw new Error(`[assets] ${url}: expected a GLB file, check the asset path and server rewrites`);
+    }
+    return this.loader.parseAsync(bytes, THREE.LoaderUtils.extractUrlBase(url));
   }
 
   load(key) {
@@ -45,7 +88,7 @@ export class AssetManager {
     const def = this.registry[key];
     if (!def) throw new Error(`[assets] unknown model "${key}"`);
     if (!def.ready) throw new Error(`[assets] "${key}" has no production asset yet (stage ${def.stage})`);
-    const gltf = await this.loadGLTF(def.url);
+    const gltf = await this.loadGLTF(def.url, this.modelIdleMs);
     const root = def.root ? findNode(gltf.scene, def.root) : gltf.scene;
     if (!root) throw new Error(`[assets] ${def.url}: root node "${def.root}" not found`);
     const check = resolveContract(root, def);

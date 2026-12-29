@@ -198,46 +198,15 @@ If a production asset fails to load (e.g. missing file), the page falls back to 
 
 ---
 
-## Blender Interop (procedural models)
+## Quality and loading
 
-Models can be exported as **glTF 2.0 (.glb)**, opened and tweaked in Blender, and then loaded back into the page in place of the procedural models.
+Open settings in the top right to change **Quality**. **Auto** shows the active level and adjusts render resolution and shadow refresh rates. It steps down if frames stay slow and steps back up after several smooth seconds. Choose **Smooth**, **Balanced** or **High** to lock the level.
 
-### 1. Export
+The fire, tent and camp props appear first. Background trees, mountains and islands are built in small batches, with priority given to the current scene. High-resolution textures load in the background. Moon textures download only when the moon becomes visible. A stalled camp model download falls back to a procedural model.
 
-At the bottom of the parameter panel, **"Blender models"**: pick a target → click **Export .glb** to download `<name>.glb`.
+### Custom trees and scenery
 
-| Target | Contents | Can be loaded back |
-|---|---|---|
-| Whole scene (current) | Current forest/beach environment + camp + fire + lights + camera | — |
-| Terrain | Ground mesh of the current scene | — |
-| Mountains (forest) / Coast hills & islets | Distant ranges + treeline silhouettes | ✓ |
-| Spruce / Pine / Palm | One tree template (root at origin, ~7–9 m tall) | ✓ replaces every tree of that species |
-| Tent / Chair / Backpack / Lantern / Woodpile / Stump & axe / Mug | The in-scene model (already production GLBs) | — (edit `assets/source/<name>/<name>.blend`) |
-| Fire pit | Stones, logs, embers | — (the logs have a collapse animation) |
-
-`assets/models/procedural/` already contains `.glb` files for the 5 overridable models (mountains, coast, spruce, pine, palm), ready to open in Blender.
-
-### 2. Open in Blender
-
-`File ▸ Import ▸ glTF 2.0 (.glb/.gltf)`. Units are meters, Y-up is converted to Blender's Z-up, and materials become Principled BSDF. The export is prepared for Blender:
-
-- Runtime effects (flame particles, stars, moon, glints) are skipped
-- Instanced objects (backdrop forest, pebbles…) become **linked duplicates** — edit one, all update
-- Bump maps are converted to normal maps; normal-map green channels follow the glTF convention
-- Trees and mountains use **vertex colors** for shading depth (a Color Attribute node in the material)
-- Objects and materials have readable names (e.g. `Tree_spruce_03 › Spruce › Foliage`, `TentFabric`)
-
-### 3. Load your edits back
-
-1. In Blender, `File ▸ Export ▸ glTF 2.0`, format **glTF Binary (.glb)**, saved under the **same name** in `assets/models/procedural/` (e.g. `pine.glb`)
-2. Edit `assets/models/procedural/models.json` and set that entry to `true` (or a file name, e.g. `"pine": "pine_v2.glb"`)
-3. Reload the page (served over HTTP). The browser console prints `[models] pine ← assets/models/procedural/pine.glb`
-
-Notes:
-
-- **Keep the root at the origin**: placement and orientation are decided by the page; the file only describes the model
-- Enable `Include ▸ Custom Properties` when exporting to keep shadow flags such as `noCastShadow`
-- Light units differ from Blender's; if an imported full scene looks too dark or bright, adjust `Lighting Mode` in the import options
+`assets/models/procedural/` includes GLBs for mountains, coast, spruce, pine and palm. In that folder’s `models.json`, set the relevant entry under `use` to `true` or a filename such as `"pine": "pine_v2.glb"`. Reload the page over HTTP. Keep the model root at the origin so the scene can position it.
 
 ---
 
@@ -255,7 +224,7 @@ Campfire/
 ├── assets/
 │   ├── textures/
 │   ├── models/          # production .glb assets (every camp prop …)
-│   │   └── procedural/  # procedural-model exports + models.json (override switches)
+│   │   └── procedural/  # optional tree and landscape models and settings
 │   └── source/          # asset source files (.blend)
 ├── scripts/
 └── .claude/
