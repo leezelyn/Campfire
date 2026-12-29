@@ -52,7 +52,7 @@
   }
   #overlay.hidden { opacity: 0; pointer-events: none; }
   /* 启动遮罩期间隐藏操作 UI（参数面板 / HUD / 加柴按钮），进入后随遮罩淡出再淡入 */
-  #campFooter, #panel, #ghCorner, #sceneSwitch { transition: opacity .9s ease .35s; }
+  #sceneSwitch { transition: opacity .9s ease .35s; }
   #overlay:not(.hidden) ~ #campFooter,
   #overlay:not(.hidden) ~ #panel,
   #overlay:not(.hidden) ~ #campSwitches #sceneSwitch,
@@ -120,6 +120,21 @@
   #panel.collapsed #panelBody { display: none; }
   #panelBody::-webkit-scrollbar { width: 6px; }
   #panelBody::-webkit-scrollbar-thumb { background: rgba(255,160,70,.25); border-radius: 3px; }
+  #immersiveOption {
+    display: flex; align-items: center; justify-content: space-between; min-height: 34px;
+    color: #e8dcc8; font-size: 13px; cursor: pointer;
+  }
+  #immersiveToggle {
+    appearance: none; width: 32px; height: 18px; margin: 0; cursor: pointer;
+    border-radius: 12px; background: #e8dcc833; padding: 3px;
+  }
+  #immersiveToggle::before {
+    content: ""; display: block; width: 12px; height: 12px; border-radius: 50%;
+    background: #e8dcc8;
+  }
+  #immersiveToggle:checked { background: #ffb46a; }
+  #immersiveToggle:checked::before { background: #382211; transform: translateX(14px); }
+  #immersiveToggle:focus-visible { outline: 2px solid #ffe7b2; outline-offset: 3px; }
   .pgroup {
     margin: 12px 0 4px; color: #ffa24d; font-size: 11px; letter-spacing: .25em;
     border-bottom: 1px solid rgba(255,160,70,.15); padding-bottom: 4px;
@@ -469,6 +484,16 @@
   #beApply { background: linear-gradient(90deg,#dca141,#efc46f); color: #281a09; }
   #beClose { background: rgba(255,255,255,.1); color: #ead8bc; }
   #bdayEditor .be-tip { font-size: 11px; color: #bda27c; margin: 12px 0 0; line-height: 1.6; }
+  /* 保持场景和镜头运行，只淡出营地界面。 */
+  .camp-ui { transition: opacity .2s ease, color .16s ease; }
+  body.immersive .camp-ui {
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity .5s ease, visibility 0s .5s;
+  }
+  body.immersive #app canvas { cursor: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .camp-ui, body.immersive .camp-ui { transition: none; }
+  }
 </style>
 <script type="importmap">
 {
@@ -528,7 +553,7 @@
   });
 })();
 </script>
-<div id="campSwitches">
+<div id="campSwitches" class="camp-ui">
   <div id="langPicker">
     <button id="langToggle" type="button" aria-label="切换语言" aria-controls="langSwitch" aria-expanded="false">
       <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -567,7 +592,7 @@
     <button id="bdayRepeat" type="button">↻ 再读一遍</button>
   </div>
 </div>
-<button class="tool" id="bdayGear" type="button" aria-label="生日惊喜设置" hidden><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-cake"/></svg></button>
+<button class="tool camp-ui" id="bdayGear" type="button" aria-label="生日惊喜设置" hidden><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-cake"/></svg></button>
 <div id="bdayEditor"><div class="be-card">
   <h3>🎂 生日惊喜 · 设置</h3>
   <label>名字（萤火虫拼字）<input id="beName" type="text" maxlength="16"></label>
@@ -584,7 +609,7 @@
   <div class="be-row"><button id="beApply">保存并预览 🎉</button><button id="beClose">关闭</button></div>
   <p class="be-tip">按 MMDD 设置生日月日，例如 6 月 22 日填写 0622。刷新后输入该日期，才会显示设置入口并触发惊喜。<br>「保存并预览」只存到本机浏览器；要对所有访客永久生效，请直接编辑服务器上的 bday.json（与 index.html 同目录，无需后端）。</p>
 </div></div>
-<a id="ghCorner" aria-label="GitHub · leezelyn" class="gh-link" href="https://github.com/leezelyn" target="_blank" rel="noopener" title="GitHub · leezelyn">
+<a id="ghCorner" aria-label="GitHub · leezelyn" class="gh-link camp-ui" href="https://github.com/leezelyn" target="_blank" rel="noopener" title="GitHub · leezelyn">
   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 014 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
 </a>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -650,7 +675,7 @@
     </symbol>
   </defs>
 </svg>
-<div id="campFooter">
+<div id="campFooter" class="camp-ui">
   <button id="hudToggle" type="button" aria-label="实时数据与公式" aria-controls="hud" aria-expanded="false">
     <svg aria-hidden="true" viewBox="0 0 24 24">
       <path d="M14 4c-3-1.5-5 .4-5.6 3.3L6.6 17c-.5 2.7-2.1 4-4.6 3M5 10h7M14 11l7 8m0-8-7 8"/>
@@ -681,13 +706,13 @@
     </div>
   </div>
 </div>
-<div id="detailBar" hidden>
+<div id="detailBar" class="camp-ui" hidden>
   <button class="tool" id="detailBack" type="button" aria-label="返回营地"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-back"/></svg></button>
   <span id="detailHint"></span>
   <label id="detailMoon" hidden><input type="range" min="0" max="180" step="1" id="detailPhase"><output for="detailPhase" id="detailValue"></output></label>
   <button class="tool" id="detailFire" type="button" aria-label="点燃火把" hidden><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-torch"/></svg></button>
 </div>
-<div id="panel" class="collapsed">
+<div id="panel" class="collapsed camp-ui">
   <button type="button" id="panelHead" aria-label="参数调节" aria-expanded="false" aria-controls="panelBody">
     <time id="campClock"></time>
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
@@ -696,6 +721,10 @@
     </svg>
   </button>
   <div id="panelBody">
+    <label id="immersiveOption">
+      <span id="immersiveLabel">沉浸模式</span>
+      <input id="immersiveToggle" type="checkbox" role="switch" checked>
+    </label>
     <div class="pgroup" id="timeTitle">营地时间</div>
     <div class="panelOptions">
       <button type="button" id="localTime" aria-pressed="true">跟随本地时间</button>
@@ -7822,6 +7851,7 @@ function updateActivityUi(dt) {
   activityUiTimer += dt;
   if (activityUiTimer < 0.1) return;
   activityUiTimer = 0;
+  checkIdleControls();
   refreshActionButtons();
   const active = [];
   if (marshmallowAction.state === 'roast') {
@@ -8160,6 +8190,12 @@ detailPhase.addEventListener('input',()=>{
   setMoonPhase(P.moonPhase);
 });
 addEventListener('keydown',e=>{
+  if (controlsHidden) {
+    setControlsHidden(false);
+    if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
+    return;
+  }
+  recordActivity();
   if (!langSwitch.hidden) {
     if (e.key==='Escape') setLangMenu(false, true);
     return;
@@ -8267,9 +8303,10 @@ addEventListener('keydown',e=>{
   // 只有可捡起的物件捕获拖动，观察蘑菇、贝壳或海星时仍能正常转动镜头。
   canvas.addEventListener('pointerdown',e=>{
     if (!e.isPrimary || e.button!==0) { clearPress(true); down=last=drag=null; return; }
-    down={x:e.clientX,y:e.clientY,id:e.pointerId};
-    const hand=overHand(e);
-    const site=hand ? carriedFuel.site : findOnGround(e);
+    // 沉浸时保留拖动视角和双指缩放，第一次轻点不参与拾取或双击。
+    down={x:e.clientX,y:e.clientY,id:e.pointerId,wakeOnly:controlsHidden};
+    const hand=!controlsHidden && overHand(e);
+    const site=controlsHidden ? null : (hand ? carriedFuel.site : findOnGround(e));
     if (site && !canCarry(site)) down.find=site;
     if (canCarry(site)) {
       fuelPress={...down,site,hand};
@@ -8310,7 +8347,7 @@ addEventListener('keydown',e=>{
       turnHead((e.clientX-drag.x)*scale,(e.clientY-drag.y)*scale);
       drag.x=e.clientX; drag.y=e.clientY;
     }
-    if (!e.buttons && e.pointerType==='mouse') {
+    if (!controlsHidden && !e.buttons && e.pointerType==='mouse') {
       if (carriedFuel) {
         canvas.style.cursor=overHand(e)?'grab':overFire()?'pointer':'';
       } else {
@@ -8336,8 +8373,13 @@ addEventListener('keydown',e=>{
       return;
     }
     if (!down || down.id!==e.pointerId) return;
-    const {x,y,find}=down;
+    const {x,y,find,wakeOnly}=down;
     down=null;
+    if (wakeOnly) {
+      last=null;
+      setControlsHidden(false);
+      return;
+    }
     const now=performance.now();
     const twice=last && now-last.time<=380 && Math.hypot(x-last.x,y-last.y)<=22;
     const secondTap=twice && visit && last.animal===visit;
@@ -8796,6 +8838,7 @@ const I18N = {
     campTidied: '营地物品已收好，只留下篝火',
     campPlaced: '帐篷、椅子、背包和提灯已重新摆放',
     language: '切换语言', readings: '实时数据与公式',
+    immersiveLabel: '沉浸模式', immersiveTip: '静置 5 秒隐藏界面，轻点画面恢复',
     sceneForest: '森林',
     sceneBeach: '海边',
     sceneToBeach:'轻点贝壳或海星看细节，捡起漂流木添柴',
@@ -8907,6 +8950,7 @@ const I18N = {
     campTidied: 'Camp items packed away; only the fire remains',
     campPlaced: 'The tent, chair, backpack, and lantern are set up again',
     language: 'Change language', readings: 'Live readings and formulas',
+    immersiveLabel: 'Immersive mode', immersiveTip: 'Hide controls after 5 seconds of inactivity. Tap to show them again.',
     sceneForest: 'Forest',
     sceneBeach: 'Beach',
     sceneToBeach:'Inspect shells and sea stars or pick up driftwood for the fire',
@@ -9018,6 +9062,7 @@ const I18N = {
     campTidied: 'キャンプ道具を片付け、焚き火だけを残しました',
     campPlaced: 'テント、椅子、バックパック、ランタンを再設置しました',
     language: '言語を切り替える', readings: 'リアルタイムの数値と計算式',
+    immersiveLabel: '没入モード', immersiveTip: '操作せずに5秒経つとボタンが消えます。画面をタップすると再表示されます。',
     sceneForest: '森',
     sceneBeach: '海辺',
     sceneToBeach:'貝殻やヒトデを観察 · 流木は拾って焚き火へ',
@@ -9117,6 +9162,8 @@ bindText(document.getElementById('ovHint'), 'ovHint');
 bindText(document.getElementById('bdayUnlockHint'), 'unlockHint');
 bindText(document.getElementById('bdayAccept'), 'acceptBlessing');
 bindText(document.getElementById('bdayRepeat'), 'repeatBlessing');
+bindText(document.getElementById('immersiveLabel'), 'immersiveLabel');
+bindTip(document.getElementById('immersiveOption'), 'immersiveTip');
 for (const key of ['timeTitle','localTime','nightTime','visitorBtn','fawnBtn','rabbitBtn','foxBtn',
   'turtleBtn','gullBtn','crabBtn','visitorHint']) {
   bindText(document.getElementById(key),key);
@@ -9175,7 +9222,7 @@ langPicker.addEventListener('keydown', e => {
   langBtns[next].focus();
 });
 function dismissLangMenu(e) {
-  if (!langSwitch.hidden && !langPicker.contains(e.target)) setLangMenu(false);
+  if (!controlsHidden && !langSwitch.hidden && !langPicker.contains(e.target)) setLangMenu(false);
 }
 addEventListener('pointerdown', dismissLangMenu, true);
 addEventListener('focusin', dismissLangMenu);
@@ -9210,13 +9257,69 @@ for (const btn of sceneBtns) btn.addEventListener('click', () => {
 });
 
 /* ============================================================
-   启动遮罩
+   沉浸模式与启动遮罩
    ============================================================ */
 const overlay = document.getElementById('overlay');
+const immersiveToggle = document.getElementById('immersiveToggle');
+const campUI = document.querySelectorAll('.camp-ui');
+const activePointers = new Set();
+const idleDelayMs = 5000;
+let controlsHidden = false;
+let hideControlsAt = Infinity;
+
+function recordActivity() {
+  if (controlsHidden || activePointers.size || !immersiveToggle.checked || !overlay.inert) return;
+  hideControlsAt = performance.now() + idleDelayMs;
+}
+function setControlsHidden(hidden) {
+  controlsHidden = hidden;
+  document.body.classList.toggle('immersive', hidden);
+  // 淡出期间也不能点到透明按钮，恢复时保留各个面板的开合状态。
+  for (const part of campUI) part.inert = hidden;
+  if (hidden) {
+    hideControlsAt = Infinity;
+    renderer.domElement.style.cursor = '';
+  } else {
+    recordActivity();
+  }
+}
+function checkIdleControls() {
+  if (performance.now() < hideControlsAt) return;
+  if (document.getElementById('bdayEditor').classList.contains('open') ||
+      document.getElementById('bdayCard').classList.contains('show')) {
+    recordActivity();
+    return;
+  }
+  setControlsHidden(true);
+}
+immersiveToggle.addEventListener('change', () => {
+  hideControlsAt = Infinity;
+  recordActivity();
+});
+// 捕获阶段记录多指手势，按住滑块、拖动木柴或转动镜头时不计时。
+addEventListener('pointerdown', e => {
+  activePointers.add(e.pointerId);
+  hideControlsAt = Infinity;
+}, true);
+function releasePointer(e) {
+  activePointers.delete(e.pointerId);
+  recordActivity();
+}
+addEventListener('pointerup', releasePointer, true);
+addEventListener('pointercancel', releasePointer, true);
+addEventListener('blur', () => {
+  activePointers.clear();
+  recordActivity();
+});
+for (const event of ['pointermove','wheel','scroll','input','click','focusin']) {
+  addEventListener(event, recordActivity, {capture:true, passive:true});
+}
+
 function enterScene() {
   if (!audio) startAudio();
   overlay.inert = true;
   overlay.classList.add('hidden');
+  recordActivity();
   if (!activityMessageKey && sceneMode==='forest') showActivityMessage('floorHint',5);
 }
 overlay.addEventListener('click', enterScene, { once: true });
