@@ -29,7 +29,6 @@ stand = C.empty('KettleStandRoot', size=.16)
 pivot = C.empty('Suspension', (0,0,PIVOT), stand, size=.04)
 C.empty('BailAnchor',(0,0,BAIL),root,size=.019)
 C.empty('HookAnchor',(0,0,HOOK-PIVOT),pivot,size=.019)
-C.empty('SteamAnchor',(.316,0,.262),root,size=.021)
 mesh = {k: [] for k in ('Body','Handle','Lid','Spout','Stand','ChainAndHook')}
 
 
@@ -48,44 +47,86 @@ def bar(group,name,pts,radii,material=IRON,sides=8):
     return finish(group,C.sweep(name,pts,radii,sides=sides,cap_end=True),material)
 
 
-pot = turn('Body','Kettle',[(0,.005),(.125,.004),(.137,0),(.147,.002),(.15,.011),
-    (.17,.021),(.19,.045),(.2,.079),(.204,.109),(.202,.144),(.19,.176),(.169,.201),
-    (.141,.221),(.111,.233),(.107,.242),(.112,.251),(.104,.254),(.098,.241)],IRON,64)
-# Shallow vertical fluting. Stop before the rolled neck and heel.
+# A single spun shell from the foot through the shoulder. Fade the flutes
+# with a zero slope at both ends so the specular reflection stays continuous.
+pot = turn('Body','Kettle',[(0,.004),(.139,0),(.148,.002),(.151,.013),
+    (.166,.021),(.179,.032),(.190,.046),(.198,.063),(.202,.081),(.204,.102),
+    (.204,.123),(.201,.144),(.195,.163),(.185,.181),(.172,.196),(.156,.208),
+    (.138,.219),(.111,.234),(.108,.245)],IRON,64)
 for v in pot.data.vertices:
     x,y,z=v.co
-    ridge=.0047*max(0,1-((z-.118)/.103)**2)*(.5+.5*cos(16*math.atan2(y,x)))
+    ridge=.004*max(0,1-((z-.118)/.103)**2)**2*(.5+.5*cos(16*math.atan2(y,x)))
     v.co.x *= 1+ridge/.2
     v.co.y *= 1+ridge/.2
-turn('Body','Heel',[(.133,.004),(.146,.003),(.151,.008),(.15,.015),(.149,.017)],BLACK)
-turn('Body','Rolled neck',[(.104,.238),(.114,.24),(.116,.246),(.113,.253),(.106,.253)],BRASS,40)
-turn('Body','Shoulder bead',[(.155,.207),(.16,.211),(.153,.215),(.147,.216)],PATINA,40)
+turn('Body','Rolled neck',[(.108,.238),(.113,.24),(.114,.244),(.111,.248)],BRASS,40)
+turn('Body','Shoulder bead',[(.156,.207),(.157,.210),(.147,.213)],PATINA,40)
+arch = [(.182,.222),(.19,.254),(.191,.30),(.182,.347),(.158,.389),(.119,.423),
+        (.074,.44),(.04,.444),(.027,.448),(.013,.460),(0,.464)]
+# One continuous bail, including the saddle that rests on the hook.
+path = [(-x,0,z) for x,z in arch] + [(x,0,z) for x,z in arch[-2::-1]]
+bar('Handle','Bail',C.catmull(path,2),[.0074]*41,STEEL)
 for s in (-1,1):
     x=s*.159
     finish('Body',C.rounded_box('Lug',(.035,.038,.06),(x,0,.207),normal=(0,-1,0),tangent=(0,0,1),p=3,res=3),IRON)
     bar('Body','Pivot',[(s*t,0,.226) for t in (.158,.182,.192,.20)],[.011,.012,.012,.008],BRASS,10)
     bar('Handle','Eye',[(s*t,0,.226) for t in (.174,.181,.192)],[.015,.018,.013],PATINA,12)
-    arch = [(s*r,0,z) for r,z in [(.182,.222),(.19,.254),(.191,.30),(.182,.347),(.158,.389),(.119,.423),
-                                  (.074,.44),(.04,.444),(.027,.448),(.013,.460),(0,.464)]]
-    bar('Handle','Bail',C.catmull(arch,2),[.0074]*21,STEEL)
     bar('Handle','Stop',[(s*t,0,h) for t,h in [(.058,.442),(.051,.443),(.042,.444)]],[.009,.011,.009],BRASS)
-turn('Lid','Lid',[(.098,.244),(.111,.251),(.117,.255),(.114,.261),(.086,.271),(.052,.278),(.021,.28),(0,.281)],IRON,40)
-turn('Lid','Lip',[(.111,.252),(.119,.254),(.119,.258),(.115,.26)],STEEL,40)
-turn('Lid','Finial',[(.022,.278),(.028,.282),(.026,.288),(.013,.291),(.012,.305),(.019,.31)],BRASS,20)
-turn('Lid','Knob',[(.014,.298),(.029,.302),(.033,.311),(.032,.323),(.025,.33),(0,.33)],GRIP,20)
-turn('Lid','Rivet',[(.009,.328),(.01,.332),(0,.335)],BRASS,12)
-# Hollow tapered swan neck, with the joint set well underneath the shoulder.
-spine = C.catmull([(.156,0,.079),(.202,0,.090),(.241,0,.112),(.268,0,.148),(.285,0,.205),(.301,0,.237),(.316,0,.255)],3)
-radii = [.042,.040,.038,.036,.033,.031,.028,.026,.024,.023,.021,.020,.019,.018,.0175,.017,.017,.0185,.021]
-tube = C.sweep('Spout wall',spine,radii,14,cap_start=False)
-C.solidify(tube,.003,offset=-1)
-C.apply_modifiers(tube)
-finish('Spout',tube)
-bar('Spout','Socket',[(.185,0,.084),(.202,0,.09),(.211,0,.095)],[.042,.043,.037],PATINA,16)
-rim = C.sweep('Rolled mouth',spine[-3:],[.018,.022,.023],16,cap_start=False)
-C.solidify(rim,.0035,offset=-1)
-C.apply_modifiers(rim)
-finish('Spout',rim,BRASS)
+turn('Lid','Lid',[(.106,.246),(.116,.250),(.117,.255),(.112,.26),(.094,.267),
+                  (.072,.273),(.047,.278),(.018,.281)],IRON,40)
+turn('Lid','Lip',[(.115,.250),(.119,.252),(.119,.255),(.115,.257)],STEEL,40)
+turn('Lid','Finial',[(.023,.279),(.027,.282),(.024,.286),(.014,.289),(.012,.299),(.019,.302)],BRASS,20)
+turn('Lid','Knob',[(.014,.298),(.022,.302),(.029,.306),(.032,.311),(.032,.317),
+                   (.029,.323),(.022,.327),(.009,.329)],GRIP,24)
+turn('Lid','Rivet',[(.011,.328),(.009,.331),(0,.332)],BRASS,16)
+
+
+def make_spout():
+    # Planar Bezier, in millimetres. Its derivative gives the exact cross-section
+    # plane, even at the two turns and where the lip curls back into the bore.
+    control = [(167,84),(220,89),(259,90),(282,152),(288,239),(319,251),(353,260)]
+    tangent = [(b[0]-a[0],b[1]-a[1]) for a,b in zip(control,control[1:])]
+
+    def bezier(pts,t):
+        n = len(pts)-1
+        return [sum(math.comb(n,i)*(1-t)**(n-i)*t**i*v for i,v in enumerate(axis))
+                for axis in zip(*pts)]
+
+    def radius(t):
+        # Keep the throat tangent-continuous as it narrows towards the outlet.
+        return 15 + 32*(1-t)**2.4 - 3*max(0,(t-.68)/.32)**2
+
+    def shell(name, profile, material):
+        sides = 20
+        verts, faces = [], []
+        for j,(t,r) in enumerate(profile):
+            x,z = bezier(control,t)
+            dx,dz = bezier(tangent,t)
+            length = math.hypot(dx,dz)
+            for i in range(sides):
+                a = tau*i/sides
+                off = r*cos(a)/length
+                verts.append(((x-dz*off)*.001, -r*sin(a)*.001, (z+dx*off)*.001))
+                if j:
+                    u,v = (j-1)*sides+i, (j-1)*sides+(i+1)%sides
+                    faces.append((u,v,v+sides,u+sides))
+        finish('Spout',C.mesh_object(name,verts,faces),material)
+
+    # End the iron and start the narrow brass lip on exactly the same ring.
+    lip = .974
+    path = [.025,.087] + [.12+i*.032 for i in range(26)] + [lip]
+    shell('Gooseneck', [(t,radius(t)) for t in path], IRON)
+    shell('Ferrule', [(t,radius(t)+d) for t,d in
+                     [(.233,-.6),(.241,1.4),(.252,2.0),(.276,2.0),(.287,1.4),(.295,-.6)]],
+          ('#a5723e',.39,.62))
+    shell('Inturned mouth', [(lip,radius(lip)),(.984,12.28),(.992,12.04),(.998,11.64),
+                            (1,11.08),(.999,10.48),(.995,10.02),(.987,9.78)], BRASS)
+    shell('Bore', [(.987,9.78),(.93,10.94),(.86,11.95),(.78,12.42),(.68,13.9),
+                   (.53,16.8),(.39,21.5)], BLACK)
+    x,z = bezier(control,1)
+    outlet = C.empty('SteamAnchor',(x*.001,0,z*.001),root,size=.015)
+    # Local +X is the direction of both the escaping steam and the first drop.
+    dx,dz = tangent[-1]
+    outlet.rotation_euler.y = -math.atan2(dz,dx)
 
 # Three long staves with forged shoes, hinge pins and brass compression bands.
 for deg in (100,222,342):
@@ -121,12 +162,15 @@ hook[1]=(0,.023,-.345)
 hook[2]=(0,0,-.329)
 finish('ChainAndHook',C.curve_tube('Hook',C.catmull(hook,3),.0075,sides=8),BRASS)
 root.location.z=HOOK-BAIL
+# Preserve the regular cross-sections of the spout rather than dissolving
+# shallow longitudinal edges into irregular triangles along the silhouette.
+C.merge_flat_panels(2.5)
+make_spout()
 for key,parts in mesh.items():
     parent = stand if key=='Stand' else pivot if key=='ChainAndHook' else root
     for ob in parts:
         ob.parent=parent
 bpy.context.view_layer.update()
-C.merge_flat_panels(2.5)
 all_parts=[obj for group in mesh.values() for obj in group]
 C.unwrap_uv1(all_parts,uv0_tile=.10,margin=.004)
 base,orm=C.bake_weathering(all_parts,'kettle_iron',TEX,size=1024,dirt_height=.016,fade=.12,
