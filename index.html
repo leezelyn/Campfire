@@ -52,8 +52,8 @@
   }
   #overlay.hidden { opacity: 0; pointer-events: none; }
   /* 启动遮罩期间隐藏操作 UI（参数面板 / HUD / 加柴按钮），进入后随遮罩淡出再淡入 */
-  #hud, #addLog, #activityBar, #activityStatus, #panel, #ghCorner, #sceneSwitch, #campMoments { transition: opacity .9s ease .35s; }
-  #overlay:not(.hidden) ~ #campFooter :is(#hud, #activityBar, #campMoments),
+  #campFooter, #panel, #ghCorner, #sceneSwitch { transition: opacity .9s ease .35s; }
+  #overlay:not(.hidden) ~ #campFooter,
   #overlay:not(.hidden) ~ #panel,
   #overlay:not(.hidden) ~ #campSwitches #sceneSwitch,
   #overlay:not(.hidden) ~ #bdayGear,
@@ -87,17 +87,19 @@
   #campFooter {
     position: fixed; inset: auto 0 calc(14px + env(safe-area-inset-bottom)); z-index: 6;
     display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
-    align-items: end; pointer-events: none;
+    align-items: center; padding-bottom: max(12px,4.5vh - 14px); pointer-events: none;
   }
   #campActions {
-    grid-area: 1 / 2; position: relative; display: flex; align-items: center; gap: 14px;
-    width: max-content; max-width: calc(100vw - 16px); margin: 0 auto max(12px,4.5vh - 14px);
+    grid-area: 3 / 2; position: relative; display: flex; align-items: center; gap: 14px;
+    width: max-content; max-width: calc(100vw - 16px); margin: 0 auto;
   }
+  #hudToggle { grid-area: 3 / 1; justify-self: start; margin-left: 16px; }
   #hud {
-    grid-area: 1 / 1; min-width: 0; margin-inline: 16px;
-    color: rgba(235,220,195,.75); font: 12px/1.7 var(--camp-ui-font);
-    text-shadow: 0 1px 3px rgba(0,0,0,.9); pointer-events: none; letter-spacing: .04em;
-    white-space: pre-line;
+    grid-area: 1 / 1 / 2 / -1; justify-self: start; margin: 0 16px 10px;
+    box-sizing: border-box; width: min(540px,100vw - 32px); padding: 10px 14px;
+    max-height: 32dvh; overflow: auto; overscroll-behavior: contain;
+    font: 13px/1.65 var(--camp-ui-font); white-space: pre-line; overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
   }
 
   #panel {
@@ -108,10 +110,12 @@
     user-select: none;
   }
   #panelHead {
-    padding: 10px 14px; cursor: pointer; letter-spacing: .12em;
+    padding: 10px 14px; cursor: pointer;
     display: flex; justify-content: space-between; align-items: center;
   }
   #panelHead:hover { color: #ffc890; }
+  #panelHead svg { flex: none; transition: transform .2s ease; }
+  #panelHead[aria-expanded="true"] svg { color: #ffbd77; transform: rotate(22.5deg); }
   #panelBody { padding: 0 14px 12px; max-height: calc(100vh - 110px); overflow-y: auto; }
   #panel.collapsed #panelBody { display: none; }
   #panelBody::-webkit-scrollbar { width: 6px; }
@@ -184,10 +188,11 @@
   }
   .tool:not(:disabled):active svg { transform: scale(.87); }
   #activityStatus {
-    position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%);
-    width: min(88vw,100%); color: #ffd19a; font: 12px/1.5 var(--camp-ui-font);
+    grid-area: 2 / 1 / 3 / -1; justify-self: center;
+    width: min(88vw,620px); color: #ffd19a; font: 12px/1.5 var(--camp-ui-font);
     text-align: center; text-shadow: 0 1px 4px #000; pointer-events: none; letter-spacing: .04em;
   }
+  #activityStatus:not(:empty) { margin-bottom: 9px; }
   #detailBar { justify-content: center; gap: 14px; width: min(520px,calc(100vw - 12px)); color: #ffe2b7; }
   #detailBar [hidden], #detailBar[hidden], .tool[hidden] { display: none; }
   #detailHint { text-shadow: 0 1px 4px black; font: 13px/1.6 var(--camp-ui-font); text-align: center; }
@@ -202,11 +207,6 @@
     background: linear-gradient(transparent, #ffdfaa80, transparent);
   }
   #campMoments[hidden] { display: none; }
-  #campMoments .tool {
-    width: auto; min-width: 46px; height: 51px; padding-inline: 5px; white-space: nowrap;
-    font: 13px/1.4 var(--camp-ui-font); text-shadow: 0 1px 3px #050608, 0 0 5px #050608;
-  }
-  #campMoments svg { width: 25px; margin-bottom: 3px; }
   #campMoments .tool::after { display: none; }
   #campMoments .tool.active { color: #ffbd77; }
   #campMoments .tool[aria-pressed=true] { --accent: #ffe2ae; }
@@ -229,31 +229,26 @@
   #moonCredit { color: #c2ae8f; font: 11px/1.6 var(--camp-ui-font); text-underline-offset: 3px; }
   #panelHead { background: transparent; border: none; color: inherit; font: inherit; width: 100%; }
   #panel.collapsed { width: max-content; }
-  #panel.collapsed #panelArrow { margin-left: 12px; }
   #panelBody { max-height: calc(100dvh - 155px); }
   #panel { z-index: 9; }
+  @media (max-width: 740px) {
+    #panelBody { max-height: calc(100dvh - 210px); }
+  }
   @media (max-width: 620px) {
     #panel.collapsed #panelHead { padding-inline: 10px; }
-    #panel.collapsed #panelTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    #panel.collapsed #panelArrow { margin-left: 5px; }
+    #panel:not(.collapsed) { top: 102px; }
+    #panelBody { max-height: calc(100dvh - 244px); }
   }
-  @media (max-width: 1440px) {
-    #hud { font-size: 10px; }
-  }
-  /* 按钮在底部居中，读数贴左下。小屏依内容高度排布，避免覆盖工具和提示。 */
-  @media (max-width: 1100px) and (min-height: 481px) {
-    #campFooter { display: block; }
-    #campActions { margin-bottom: 20px; }
-    #hud { max-width: 560px; }
-  }
-  @media (max-width: 620px) {
-    #campFooter { display: block; }
-    #campActions { flex-direction: column; gap: 6px; width: min(516px,100vw - 8px); max-width: none; }
+  /* 小屏上将公式开关放在体验按钮左侧，展开内容只向上延伸。 */
+  @media (max-width: 740px) {
+    #campActions {
+      grid-area: 3 / 1 / 4 / -1; flex-direction: column; justify-content: flex-end;
+      gap: 6px; width: min(516px,100vw - 8px); min-height: 106px; max-width: none;
+    }
+    #hudToggle { grid-area: 3 / 1 / 4 / -1; align-self: start; margin: 12px 0 0 12px; }
     #campMoments { gap: clamp(10px,5vw,30px); }
     #campMoments::after { display: none; }
     #activityBar { width: 100%; }
-    #panel:not(.collapsed) { top: 102px; }
-    #panelBody { max-height: calc(100dvh - 244px); }
   }
   @media (max-width: 900px) {
     #activityBar .tool:nth-of-type(-n+2)::after, #detailBack::after { left: 5px; transform: translateY(-2px); }
@@ -264,7 +259,7 @@
     #overlay p, #ovEnter { max-width: 90vw; text-align: center; line-height: 1.7; font-size: 13px; }
   }
   @media (max-height: 480px) {
-    #hud { display: none; }
+    #hud { max-height: clamp(54px,100dvh - 246px,30dvh); }
     #overlay .fire-icon { font-size: 42px; margin-bottom: 8px; }
     #overlay h1 { margin-bottom: 6px; }
   }
@@ -274,34 +269,55 @@
     position: fixed; top: 14px; left: 16px; z-index: 5;
     display: flex; align-items: center; gap: 14px; pointer-events: none;
   }
-  #overlay:not(.hidden) ~ #campSwitches { z-index: 11; }
-  #langSwitch, #sceneSwitch { display: flex; gap: 6px; }
-  #langSwitch button,
-  #sceneSwitch button {
-    padding: 6px 11px; border-radius: 999px; white-space: nowrap; pointer-events: auto;
+  #overlay:not(.hidden) ~ #campSwitches, #campSwitches:has(#langToggle[aria-expanded=true]) { z-index: 11; }
+  #sceneSwitch { display: flex; gap: 6px; }
+  #langPicker { position: relative; }
+  #langToggle, #hudToggle, #sceneSwitch button {
+    display: grid; place-items: center; width: 44px; height: 26px; padding: 0;
+    border-radius: 999px; pointer-events: auto; touch-action: manipulation;
     background: rgba(8,12,22,.84); color: #cfc2ab;
     border: 1px solid rgba(255,160,70,.25);
-    font: 12px/1 var(--camp-ui-font); letter-spacing: .05em;
     cursor: pointer; backdrop-filter: blur(6px);
     transition: color .15s, background .15s, border-color .15s;
   }
-  #langSwitch button:hover,
-  #sceneSwitch button:hover { color: #ffc890; }
-  #langSwitch button.active,
-  #sceneSwitch button.active {
+  #campSwitches button:hover, #hudToggle:hover { color: #ffc890; }
+  #campSwitches button:focus-visible, #hudToggle:focus-visible, #hud:focus-visible {
+    outline: 2px solid #ffe7b2; outline-offset: 2px;
+  }
+  #langToggle[aria-expanded=true], #hudToggle[aria-expanded=true], #sceneSwitch button.active {
     background: rgba(60,32,12,.9); color: #ffb46a;
     border-color: rgba(255,160,70,.6);
+  }
+  #campSwitches svg, #hudToggle svg {
+    width: 20px; height: 20px; fill: none; stroke: currentColor;
+    stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+  }
+  #langSwitch, #hud {
+    background: rgba(8,12,22,.9); border: 1px solid rgba(255,160,70,.25);
+    border-radius: 12px; backdrop-filter: blur(8px); color: #e8dcc8; pointer-events: auto;
+  }
+  #langSwitch {
+    position: absolute; top: calc(100% + 8px); left: 0;
+    width: 120px; padding: 5px; max-height: calc(100dvh - 76px); overflow-y: auto;
+  }
+  #langSwitch button {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; padding: 6px 12px; min-height: 40px; border-radius: 7px;
+    border: 0; background: none; color: inherit; cursor: pointer; font: 15px/1.4 var(--camp-ui-font);
+  }
+  #langSwitch [lang=zh-CN] { font-family: CampChinese, sans-serif; }
+  #langSwitch [lang=en] { font: 13px/1.5 CampEnglish, sans-serif; }
+  #langSwitch [lang=ja] { font-family: CampJapanese, sans-serif; }
+  #langSwitch button:hover { background: #ffe3af12; }
+  #langSwitch button.active { background: #ffa04624; color: #ffbd77; }
+  #langSwitch button.active::after {
+    content: ""; width: 5px; height: 10px; margin: 0 3px 3px 0;
+    border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg);
   }
 
   @media (max-width: 620px) {
     #campSwitches { left: 12px; gap: 10px; }
-    #langSwitch, #sceneSwitch { gap: 4px; }
-    #langSwitch button, #sceneSwitch button { padding-inline: 8px; }
-  }
-  @media (max-width: 465px) {
-    #panel.collapsed { top: 56px; right: 108px; }
-    #bdayGear[hidden] ~ #panel.collapsed { right: 62px; }
-    #langSwitch button, #sceneSwitch button { padding-inline: 7px; }
+    #sceneSwitch { gap: 4px; }
   }
 
   /* 🎂 生日祝福卡（逐字浮现） */
@@ -421,6 +437,7 @@
   #bdayUnlock:focus-within .unlock-field::before { animation-duration: 1.9s; }
   #bdayUnlock:focus-within .unlock-field::after { animation-duration: 1.9s; }
   @media (prefers-reduced-motion: reduce) {
+    #panelHead svg { transition: none; }
     .unlock-field, .unlock-field::before, .unlock-field::after { animation: none; }
   }
   #bdayUnlock.wrong { animation: unlockWrong .28s ease; }
@@ -512,14 +529,33 @@
 })();
 </script>
 <div id="campSwitches">
-  <div id="langSwitch">
-    <button data-lang="zh" class="active">中</button>
-    <button data-lang="en">EN</button>
-    <button data-lang="ja">日</button>
+  <div id="langPicker">
+    <button id="langToggle" type="button" aria-label="切换语言" aria-controls="langSwitch" aria-expanded="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5"/>
+        <ellipse cx="12" cy="12" rx="4.2" ry="9.5"/>
+        <path d="M2.5 12h19"/>
+      </svg>
+    </button>
+    <div id="langSwitch" role="group" aria-labelledby="langToggle" hidden>
+      <button type="button" data-lang="zh" lang="zh-CN" aria-pressed="true" class="active">中文</button>
+      <button type="button" data-lang="en" lang="en" aria-pressed="false">English</button>
+      <button type="button" data-lang="ja" lang="ja" aria-pressed="false">日本語</button>
+    </div>
   </div>
   <div id="sceneSwitch">
-    <button data-scene="forest" class="active">🌲 森林</button>
-    <button data-scene="beach">🏖 海边</button>
+    <button type="button" data-scene="forest" class="active" aria-label="森林" aria-pressed="true">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M9 2 4 9h2.5L3 14h2.5L2 19h14l-3.5-5H15l-3.5-5H14ZM9 19v3"/>
+        <path d="M15.5 7.5 17 5l4 7h-2l3.5 6H18v3"/>
+      </svg>
+    </button>
+    <button type="button" data-scene="beach" aria-label="海边" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path transform="rotate(17 12 11)" d="M3 11a9 8 0 0 1 18 0H3ZM8 11q0-5 4-8 4 3 4 8M12 11v8"/>
+        <path d="M2 20q2.5-2 5 0t5 0 5 0 5 0"/>
+      </svg>
+    </button>
   </div>
 </div>
 <div id="viewShade" aria-hidden="true"></div>
@@ -615,19 +651,23 @@
   </defs>
 </svg>
 <div id="campFooter">
+  <button id="hudToggle" type="button" aria-label="实时数据与公式" aria-controls="hud" aria-expanded="false">
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M14 4c-3-1.5-5 .4-5.6 3.3L6.6 17c-.5 2.7-2.1 4-4.6 3M5 10h7M14 11l7 8m0-8-7 8"/>
+    </svg>
+  </button>
+  <div id="hud" role="region" aria-labelledby="hudToggle" tabindex="0" hidden></div>
+  <div id="activityStatus" role="status" aria-live="polite"></div>
   <div id="campActions">
     <div id="campMoments" role="group" aria-label="营地体验">
-      <button class="tool" id="sitBtn" type="button" aria-pressed="false">
+      <button class="tool" id="sitBtn" type="button" aria-label="入座" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 32 32"><path d="m5 4 4 15m14 0 4-15M6 6q10 3 20 0M8 15q8 3 16 0M6 19h20M9 19l14 10m0-10L9 29"/><path class="accent" d="m4 14 3 5m21-5-3 5M12 11q4 1.4 8 0"/></svg>
-        <span>入座</span>
       </button>
-      <button class="tool" id="coffeeBtn" type="button">
+      <button class="tool" id="coffeeBtn" type="button" aria-label="泡咖啡">
         <svg aria-hidden="true" viewBox="0 0 32 32"><path d="M4 13h18v9q0 5-5 5H9q-5 0-5-5zM22 14h3a4 4 0 0 1 0 8h-3M4 16h18"/><path class="accent" d="M9 9c-3-3 3-4 0-7m8 7c-3-3 3-4 0-7"/></svg>
-        <span>泡咖啡</span>
       </button>
-      <button class="tool" id="shelterBtn" type="button" aria-pressed="false">
+      <button class="tool" id="shelterBtn" type="button" aria-label="帐篷听雨" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 32 32"><path d="M2 27 13 9l11 18H2Zm8 0 3-7 4 7m-4-18 8 2 9 15-6 1"/><path class="accent" d="m8 5-2 4m14-6-2 4m10-1-2 4M5 15l-1 2"/></svg>
-        <span>帐篷听雨</span>
       </button>
     </div>
     <div id="activityBar" role="group" aria-label="营地活动">
@@ -638,10 +678,8 @@
       <button class="tool" id="pineconeBtn" type="button" aria-label="投掷松果"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-pinecone"/></svg></button>
       <button class="tool" id="chopBtn" type="button" aria-label="劈柴"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-axe"/></svg></button>
       <button class="tool" id="tidyBtn" type="button" aria-label="收拾物品"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-broom"/></svg></button>
-      <div id="activityStatus" role="status" aria-live="polite"></div>
     </div>
   </div>
-  <div id="hud"></div>
 </div>
 <div id="detailBar" hidden>
   <button class="tool" id="detailBack" type="button" aria-label="返回营地"><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-back"/></svg></button>
@@ -650,8 +688,12 @@
   <button class="tool" id="detailFire" type="button" aria-label="点燃火把" hidden><svg aria-hidden="true" viewBox="0 0 32 32"><use href="#icon-torch"/></svg></button>
 </div>
 <div id="panel" class="collapsed">
-  <button type="button" id="panelHead" aria-expanded="false" aria-controls="panelBody">
-    <time id="campClock"></time><span><span aria-hidden="true">⚙ </span><span id="panelTitle">参数调节</span></span><span id="panelArrow" aria-hidden="true">▸</span>
+  <button type="button" id="panelHead" aria-label="参数调节" aria-expanded="false" aria-controls="panelBody">
+    <time id="campClock"></time>
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M10.2 2h3.6l.5 2.4 1.45.6 2.05-1.35 2.55 2.55L19 8.25l.6 1.45 2.4.5v3.6l-2.4.5-.6 1.45 1.35 2.05-2.55 2.55L15.75 19l-1.45.6-.5 2.4h-3.6l-.5-2.4-1.45-.6-2.05 1.35-2.55-2.55L5 15.75l-.6-1.45-2.4-.5v-3.6l2.4-.5.6-1.45L3.65 6.2 6.2 3.65 8.25 5l1.45-.6Z"/>
+      <circle cx="12" cy="12" r="3.25"/>
+    </svg>
   </button>
   <div id="panelBody">
     <div class="pgroup" id="timeTitle">营地时间</div>
@@ -7686,8 +7728,7 @@ function refreshActionButtons() {
     [coffeeBtn,coffee.queued,coffee.focus?'leaveCup':coffee.queued?'brewing':'coffee'],
     [shelterBtn,campView==='shelter',campView==='shelter'?'leaveTent':'shelter']
   ]) {
-    const span=btn.querySelector('span');
-    if (span.textContent!==tr(key)) span.textContent=tr(key);
+    labelTool(btn, tr(key));
     btn.classList.toggle('active',active);
     if (btn!==coffeeBtn && btn.getAttribute('aria-pressed')!==String(active)) btn.setAttribute('aria-pressed',active);
   }
@@ -8119,13 +8160,22 @@ detailPhase.addEventListener('input',()=>{
   setMoonPhase(P.moonPhase);
 });
 addEventListener('keydown',e=>{
+  if (!langSwitch.hidden) {
+    if (e.key==='Escape') setLangMenu(false, true);
+    return;
+  }
   if(e.key==='Escape') {
     if (inspecting) exitDetail();
+    else if (!hud.hidden) {
+      setHudOpen(false);
+      hudToggle.focus({preventScroll:true});
+      return;
+    }
     else if (carriedFuel || fuelPress) { cancelFuelGesture(); putBackFuel(); return; }
     else if (coffee.focus) coffee.focus=false;
     else if (campView) setCampView('');
   }
-  if (!campView || inspecting || coffee.focus || e.target.matches?.('input,select,textarea')) return;
+  if (!campView || inspecting || coffee.focus || e.target===hud || e.target.matches?.('input,select,textarea')) return;
   if(e.key==='ArrowLeft') turnHead(.075,0);
   if(e.key==='ArrowRight') turnHead(-.075,0);
   if(e.key==='ArrowUp') turnHead(0,.055);
@@ -8745,8 +8795,9 @@ const I18N = {
     chopDone: '咔嚓——木柴劈成了两半',
     campTidied: '营地物品已收好，只留下篝火',
     campPlaced: '帐篷、椅子、背包和提灯已重新摆放',
-    sceneForest: '🌲 森林',
-    sceneBeach: '🏖 海边',
+    language: '切换语言', readings: '实时数据与公式',
+    sceneForest: '森林',
+    sceneBeach: '海边',
     sceneToBeach:'轻点贝壳或海星看细节，捡起漂流木添柴',
     sceneToForest:'轻点蘑菇看细节，捡起松果添进篝火',
     panelTitle: '参数调节',
@@ -8855,8 +8906,9 @@ const I18N = {
     chopDone: 'Crack — the log splits in two',
     campTidied: 'Camp items packed away; only the fire remains',
     campPlaced: 'The tent, chair, backpack, and lantern are set up again',
-    sceneForest: '🌲 Forest',
-    sceneBeach: '🏖 Beach',
+    language: 'Change language', readings: 'Live readings and formulas',
+    sceneForest: 'Forest',
+    sceneBeach: 'Beach',
     sceneToBeach:'Inspect shells and sea stars or pick up driftwood for the fire',
     sceneToForest:'Tap a mushroom to look closer or pick up a pinecone',
     panelTitle: 'Parameters',
@@ -8965,8 +9017,9 @@ const I18N = {
     chopDone: 'パカッ——薪が二つに割れました',
     campTidied: 'キャンプ道具を片付け、焚き火だけを残しました',
     campPlaced: 'テント、椅子、バックパック、ランタンを再設置しました',
-    sceneForest: '🌲 森',
-    sceneBeach: '🏖 海辺',
+    language: '言語を切り替える', readings: 'リアルタイムの数値と計算式',
+    sceneForest: '森',
+    sceneBeach: '海辺',
     sceneToBeach:'貝殻やヒトデを観察 · 流木は拾って焚き火へ',
     sceneToForest:'キノコをタップして観察 · 松ぼっくりは拾って焚き火へ',
     panelTitle: 'パラメータ',
@@ -9064,19 +9117,23 @@ bindText(document.getElementById('ovHint'), 'ovHint');
 bindText(document.getElementById('bdayUnlockHint'), 'unlockHint');
 bindText(document.getElementById('bdayAccept'), 'acceptBlessing');
 bindText(document.getElementById('bdayRepeat'), 'repeatBlessing');
-bindText(document.getElementById('panelTitle'), 'panelTitle');
 for (const key of ['timeTitle','localTime','nightTime','visitorBtn','fawnBtn','rabbitBtn','foxBtn',
   'turtleBtn','gullBtn','crabBtn','visitorHint']) {
   bindText(document.getElementById(key),key);
 }
 
+const langPicker = document.getElementById('langPicker');
+const langToggle = document.getElementById('langToggle');
+const langSwitch = document.getElementById('langSwitch');
 const langBtns = [...document.querySelectorAll('#langSwitch button')];
+const sceneBtns = [...document.querySelectorAll('#sceneSwitch button')];
 function applyLang(l) {
   lang = l;
   document.documentElement.lang = { zh: 'zh-CN', en: 'en', ja: 'ja' }[l];
   document.title = tr('title');
   for (const [id,key] of Object.entries({ addLog: 'addLog', activityBar: 'activities', bdayGear: 'birthdaySettings',
-      detailBack: 'goBack', detailPhase: 'moonPhase', campMoments:'moments' })) labelTool(document.getElementById(id), tr(key));
+      detailBack: 'goBack', detailPhase: 'moonPhase', campMoments:'moments', panelHead: 'panelTitle',
+      langToggle: 'language', hudToggle: 'readings' })) labelTool(document.getElementById(id), tr(key));
   for (const b of boundTexts) b.el.textContent = tr(b.key);
   updateDetailHint();
   for (const b of boundTips) b.el.title = tr(b.key);
@@ -9085,19 +9142,47 @@ function applyLang(l) {
   }
   refreshAuroraButton();
   refreshVisitorButtons();
-  for (const btn of langBtns) btn.classList.toggle('active', btn.dataset.lang === l);
+  for (const btn of langBtns) {
+    const selected = btn.dataset.lang === l;
+    btn.classList.toggle('active', selected);
+    btn.setAttribute('aria-pressed', String(selected));
+  }
+  for (const btn of sceneBtns) labelTool(btn, tr(btn.dataset.scene === 'forest' ? 'sceneForest' : 'sceneBeach'));
   refreshActionButtons();
   hudTimer = 1;   // 让 HUD 在下一帧立即用新语言重绘
   loadCampFonts(l).then(() => {
     if (lang === l) buildBirthdayText();
   }).catch(() => {});
 }
-for (const btn of langBtns) btn.addEventListener('click', () => applyLang(btn.dataset.lang));
+function setLangMenu(open, restoreFocus = false) {
+  langSwitch.hidden = !open;
+  langToggle.setAttribute('aria-expanded', String(open));
+  if (restoreFocus) langToggle.focus({preventScroll:true});
+}
+langToggle.addEventListener('click', () => setLangMenu(langSwitch.hidden));
+for (const btn of langBtns) btn.addEventListener('click', () => {
+  applyLang(btn.dataset.lang);
+  setLangMenu(false, true);
+});
+langPicker.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  e.stopPropagation();
+  setLangMenu(true);
+  const index = langBtns.indexOf(e.target);
+  const next = index < 0 ? langBtns.findIndex(btn => btn.dataset.lang === lang)
+    : (index + (e.key === 'ArrowDown' ? 1 : -1) + langBtns.length) % langBtns.length;
+  langBtns[next].focus();
+});
+function dismissLangMenu(e) {
+  if (!langSwitch.hidden && !langPicker.contains(e.target)) setLangMenu(false);
+}
+addEventListener('pointerdown', dismissLangMenu, true);
+addEventListener('focusin', dismissLangMenu);
 
 /* ============================================================
    场景切换（森林 / 海边）：环境组显隐 + 夜色微调 + 声景渐变
    ============================================================ */
-const sceneBtns = [...document.querySelectorAll('#sceneSwitch button')];
 function applyScene(mode, opts = {}) {
   if (mode!==sceneMode) {
     cancelFuelGesture();
@@ -9112,15 +9197,17 @@ function applyScene(mode, opts = {}) {
   document.getElementById('beachVisitors').hidden=!beach;
   forestEnv.visible = !beach;
   beachEnv.visible = beach;
-  for (const b of sceneBtns) b.classList.toggle('active', b.dataset.scene === mode);
+  for (const btn of sceneBtns) {
+    const selected = btn.dataset.scene === mode;
+    btn.classList.toggle('active', selected);
+    btn.setAttribute('aria-pressed', String(selected));
+  }
   if (audio) audio.waveMix.gain.setTargetAtTime(beach ? 1 : 0, audio.ctx.currentTime, 1.2);
   if (!opts.silent) showActivityMessage(beach ? 'sceneToBeach' : 'sceneToForest', 3.5);
 }
 for (const btn of sceneBtns) btn.addEventListener('click', () => {
   if (btn.dataset.scene !== sceneMode) applyScene(btn.dataset.scene);
 });
-bindText(sceneBtns[0], 'sceneForest');
-bindText(sceneBtns[1], 'sceneBeach');
 
 /* ============================================================
    启动遮罩
@@ -10601,6 +10688,14 @@ function updateVisitor(dt,t) {
    ============================================================ */
 const clock = new THREE.Clock();
 const hud = document.getElementById('hud');
+const hudToggle = document.getElementById('hudToggle');
+let hudTimer = 0;
+function setHudOpen(open) {
+  hud.hidden = !open;
+  hudToggle.setAttribute('aria-expanded', String(open));
+  if (open) hudTimer = 1;
+}
+hudToggle.addEventListener('click', () => setHudOpen(hud.hidden));
 let flick = 0.5;
 let lightFlick = 0.5;
 const lightBase = new THREE.Vector3().copy(FIRE_POS);   // 光源慢分量：低通跟随火焰质心
@@ -10610,7 +10705,6 @@ let windDir = 0.5;    // 风向（弧度，缓慢漂移）
 let windVX = 0.19, windVZ = 0.10;   // 风矢量 = windNow×(cos,sin)，供火焰/火星/烟/雨共用
 let rainNow = 0, cloudNow = 0.25;   // 平滑后的天气量（追随 P.rain / P.cloud）
 let lastMoonPhase = -1;             // 月相变化时才重算太阳方向
-let hudTimer = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -10629,7 +10723,11 @@ function step(dt, t) {
   fuelTarget *= Math.exp(-dt / 38 * (0.7 + 0.5 * P.fireScale));
   if (fuelTarget < 0.005) fuelTarget = 0;
   fuel += (fuelTarget - fuel) * Math.min(1, dt * 0.5);
+  const wasLow = fireHealth < 0.32;
   fireHealth = fuel / (fuel + 0.8);                       // 0（余烬）→ ~1（旺火），饱和曲线
+  if (!wasLow && fireHealth < 0.32 && hud.hidden && performance.now() >= activityMessageUntil) {
+    showActivityMessage('lowFire', 5);
+  }
   fireDrive = P.fireScale * (0.26 + 1.05 * fireHealth);   // 无柴时降到余烬强度，需续柴维持
   // 柴堆炭化与坍塌：随燃尽程度（1-fireHealth）渐进，平滑跟随
   collapseAmt += ((1 - fireHealth) - collapseAmt) * Math.min(1, dt * 0.5);
@@ -10736,7 +10834,7 @@ function step(dt, t) {
   }
 
   hudTimer += dt;
-  if (hudTimer > 0.25) {
+  if (!hud.hidden && hudTimer > 0.25) {
     hudTimer = 0;
     const d = view.position.distanceTo(FIRE_POS);
     const fuelStr = fuelTarget > 0.05
@@ -11645,10 +11743,9 @@ animate();
   }
 
   const panel = document.getElementById('panel');
-  const arrow = document.getElementById('panelArrow');
-  document.getElementById('panelHead').addEventListener('click', () => {
-    document.getElementById('panelHead').setAttribute('aria-expanded', String(!panel.classList.toggle('collapsed')));
-    arrow.textContent = panel.classList.contains('collapsed') ? '▸' : '▾';
+  const head = document.getElementById('panelHead');
+  head.addEventListener('click', () => {
+    head.setAttribute('aria-expanded', String(!panel.classList.toggle('collapsed')));
   });
 }
 
